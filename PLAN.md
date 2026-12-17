@@ -1,0 +1,124 @@
+# Murmur — Plan
+
+v1.0 · Status: Ready to build · 2026-12-17
+
+Name "Murmur" confirmed Dec 17. Built from Ethan's project brief (Dec 17). Anything not stated in the brief is marked ASSUMED.
+Source of truth: Claude Doc "Murmur — Plan" (https://claude.ai/artifact/73ehBjbrHuhK4F3tVuCHJa). This file is an export.
+
+## Decisions from the v1.0 gap check (Dec 17, confirmed)
+1. A speech model built for the NPU but run outside GenieX (for example Whisper from Qualcomm AI Hub) is allowed only as a backup if Gemma 4 E2B misses the speed target, and it must run on the NPU.
+2. If that backup is used, short sentences skip formatting; only longer text goes through a second model for formatting.
+3. Setup asks once whether to start Murmur at login, with "on" preselected, so the model stays warm.
+4. If GenieX is already running without GGML_HEXAGON_HOSTBUF=0, Murmur warns and offers to restart GenieX itself.
+5. Formatting acceptance criterion added (section 4).
+6. Defaults confirmed: formatting automatic with an off switch, settings and vocabulary saved as JSON in AppData, recording with NAudio.
+
+## 1. Overview
+An original Windows ARM64 desktop dictation app for Ethan's Dell XPS 13 (9345), Snapdragon X Elite, 32 GB RAM. Hold a hotkey, speak, release, and cleaned text is typed at the cursor in whatever app is active. All speech recognition runs locally through GenieX on the Hexagon NPU, and the core workflow works offline once models are downloaded. Wispr Flow is a reference for broad feature ideas only; name, UI, icons and wording are original.
+
+## 2. Goals and non-goals
+Goals:
+- Push-to-talk dictation into any app, fully local, on the NPU.
+- Clear status at every step, and honest reporting of NPU vs CPU.
+- Works with Wi-Fi off after setup.
+
+Non-goals (v1):
+- Live word-by-word streaming (v1 is record, release, process, insert).
+- Any cloud transcription, telemetry, LAN exposure or remote endpoints.
+- Reading window contents.
+- CUDA/NVIDIA support.
+
+## 3. Scope: v1 vs later
+v1 (confirmed Dec 17):
+- Phase 1 NPU audio gate.
+- Hotkey (hold and toggle), mic select + level, overlay, tray, single instance, start at login (opt-in).
+- Record WAV, send to GenieX, insert text with clipboard restore.
+- Styles: plain and message only.
+- Custom vocabulary and whole-word correction rules (global).
+- Filler-word cleanup, on by default (confirmed Dec 17). Smart formatting (Ethan asked Dec 17): turns spoken lists into bullet or numbered lists, adds paragraph breaks, and tidies text layout while keeping the meaning. Done in the same model request; ASSUMED automatic with an off switch.
+- GenieX client: health check, timeouts, optional auto-launch, NPU log check.
+
+Later (v1.1+), confirmed Dec 17:
+- Formal and code styles.
+- Per-app style profiles and per-app correction scope.
+- "Fix last dictation" editor, undo/copy action.
+- Local history (off by default, with clear).
+- Separate text-only cleanup model.
+
+## 4. Features and acceptance criteria
+- [ ] NPU gate: done when a sample WAV returns a transcript via `geniex infer --compute npu` and via the server's `/v1/chat/completions` with `input_audio`, and logs show HTP/NPU use (CPU fallback fails the gate).
+- [ ] Hotkey: done when hold-to-record and toggle both work over a text editor, a browser and a terminal.
+- [ ] Insert: done when text lands at the cursor and the previous clipboard is restored.
+- [ ] Overlay: done when idle, recording, processing, success and error states each show clearly.
+- [ ] Vocabulary/corrections: done when a custom term and a whole-word rule apply even with model cleanup off.
+- [ ] GenieX client: done when "GenieX isn't running", timeout and NPU load failure each show an actionable message and the app recovers.
+- [ ] Offline: done when a full dictation works with Wi-Fi off.
+- [ ] Formatting: done when a spoken list of three items comes out as a bullet list.
+- [ ] Speed: done when a five-word sentence shows up in under 1 second after key release.
+
+## 5. User flows and UI
+Main flow: press hotkey → overlay shows Recording with level → release → Processing → text inserted → Success, overlay fades. Tray menu: Pause dictation, Settings, Quit. Settings: hotkey + mode, microphone, style, vocabulary, correction rules, cleanup toggle, start at login, launch GenieX automatically, model name. Overlay and icons are original (small pill at bottom center above the taskbar, confirmed Dec 17).
+
+Default hotkey: hold Ctrl + Windows key (confirmed Dec 17), changeable in Settings. The app must stop the Start menu from opening when the Windows key is released after dictating, and must not block Windows shortcuts that use Ctrl + Windows with another key (such as switching desktops).
+
+## 6. Architecture
+Components: Hotkey service (low-level keyboard hook) → Recorder (WASAPI capture to temp WAV in app-data) → GenieX client (HTTP to 127.0.0.1:18181, optional process launcher with `GGML_HEXAGON_HOSTBUF=0`, log watcher) → Text pipeline (prompt style, then deterministic vocabulary/corrections) → Inserter (clipboard save, paste, restore) → UI (overlay, tray, settings). One audio-capable model does transcription plus light cleanup in a single request.
+
+## 7. Tech stack
+- .NET 9 built natively for win-arm64 (confirmed Dec 17).
+- WPF for tray, overlay and settings (confirmed Dec 17).
+- Audio capture: NAudio (WASAPI) (confirmed Dec 17), confirm it runs on ARM64.
+- GenieX v0.13.0 on the laptop; model `google/gemma-4-E2B-it-qat-q4_0-gguf`.
+- No CUDA or NVIDIA dependencies.
+
+Load time (Ethan wants it short, Dec 17). Proposed, ASSUMED:
+- Keep the model warm: GenieX server starts at login and loads the model once, so each dictation pays no load time.
+- Default model: Gemma 4 E2B q4_0, the smallest audio-capable model GenieX documents.
+- Milestone 1 measures cold load time and time from key release to text.
+- If E2B is too slow, test a dedicated speech model built for the Snapdragon NPU (for example a Whisper build from Qualcomm AI Hub) as a fallback, checked in M1.
+
+Speed target (confirmed Dec 17): a short sentence of about five words shows up in under 1 second from key release; longer dictation may take a little longer. Measured in M1. GenieX v0.13.0 is installed and running on the laptop (confirmed Dec 17). If Gemma 4 E2B misses the target, the NPU-built speech model becomes the default. Processing audio while speaking is a v1.1 item.
+
+## 8. Data model
+- Settings JSON in %AppData%.
+- Vocabulary and correction rules as JSON lists.
+- Temp WAVs in a private app-data temp folder, deleted after each run unless audio history is on.
+- History (later): local file or SQLite, off by default.
+
+## 9. Integrations
+GenieX local server only, at http://127.0.0.1:18181, loopback-bound. No API keys, no costs, no network calls besides the first-run model download.
+
+## 10. Security and privacy
+Audio and text never leave the laptop. Server stays loopback-only. No telemetry. Temp audio deleted by default. Window contents never read; per-app profiles (later) use process name only.
+
+## 11. Hosting and deploy
+Runs on the laptop only. Delivered as an ARM64 MSIX installer (confirmed Dec 17), with source, setup guide, model-download guide and troubleshooting guide.
+
+## 12. Testing plan
+Unit tests for the text pipeline, vocabulary/corrections and GenieX client (mocked server). Manual laptop tests in the brief's order: sample on NPU, live mic offline, hotkey in editor/browser/terminal, clipboard restore, then cancel, timeout, empty audio, mic denied, GenieX shutdown, NPU load failure.
+
+## 13. Milestones
+- [ ] M1: NPU audio gate (laptop). Stop and report if it fails.
+- [ ] M2: Shell: tray, single instance, settings, hotkey, overlay.
+- [ ] M3: Recording + GenieX client + insert with clipboard restore.
+- [ ] M4: Vocabulary, corrections, cleanup toggle, plain/message styles.
+- [ ] M5: Error handling, offline test, installer and guides.
+
+## 14. Risks and open questions
+- Gemma 4 E2B audio on the NPU may not work on GenieX v0.13.0; that is the gate.
+- Gemma 4 E4B audio is unconfirmed; don't assume it.
+- Latency per clip on the NPU is unknown until M1.
+- Global hotkeys and paste may be blocked in elevated (admin) windows.
+- An LLM can "answer" instead of transcribe; the prompt must hold it to the spoken words.
+
+## 15. Definition of done (v1)
+All v1 acceptance criteria pass on the XPS 13 with Wi-Fi off, the app reports the model and confirms NPU use from GenieX logs, and the installer plus guides are delivered.
+
+## 16. Steps that can't run in the cloud
+- M1 NPU gate (needs the Snapdragon NPU and GenieX).
+- All hotkey, mic, paste and overlay tests.
+- Building and testing the ARM64 installer on Windows.
+- Offline test. Cloud sessions can write the code and unit tests; everything above runs on the laptop.
+
+## 17. Change log
+(empty)
