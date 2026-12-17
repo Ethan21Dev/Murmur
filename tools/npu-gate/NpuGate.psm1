@@ -431,12 +431,13 @@ function Format-GateSummary {
     param(
         [object[]]$Checks,
         $Verdict,
-        [hashtable]$Facts
+        [System.Collections.IDictionary]$Facts
     )
     $lines = New-Object System.Collections.Generic.List[string]
     $lines.Add('===== MURMUR M1 NPU GATE =====')
     if ($null -ne $Facts) {
-        foreach ($k in ($Facts.Keys | Sort-Object)) { $lines.Add(('{0}: {1}' -f $k, $Facts[$k])) }
+        # Pass an [ordered] dictionary to keep the order you add facts in.
+        foreach ($k in @($Facts.Keys)) { $lines.Add(('{0}: {1}' -f $k, $Facts[$k])) }
     }
     $lines.Add('')
     foreach ($c in $Checks) {

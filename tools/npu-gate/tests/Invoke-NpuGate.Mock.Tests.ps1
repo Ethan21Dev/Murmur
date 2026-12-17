@@ -1,0 +1,54 @@
+# Mock run of the whole gate script against a fake geniex (tests/mock/geniex).
+# Linux/macOS only (the fake geniex is a pwsh script with a shebang); the
+# laptop runs the real thing instead. Run:
+#   pwsh -File tools/npu-gate/tests/Invoke-NpuGate.Mock.Tests.ps1
+$ErrorActionPreference = 'Stop'
+if ([Environment]::OSVersion.Platform -eq 'Win32NT') { Write-Host 'Mock test is for Linux/macOS; skipped on Windows.'; exit 0 }
+
+$gate = Join-Path $PSScriptRoot '..' 'Invoke-NpuGate.ps1'
+$fake = Join-Path $PSScriptRoot 'mock' 'geniex'
+& chmod +x $fake
+Import-Module (Join-Path $PSScriptRoot '..' 'NpuGate.psm1') -Force
+
+# A short silent 16 kHz mono WAV; the fake geniex does not listen to it.
+function New-SilentWav([string]$Path) {
+    $rate = 16000; $len = 16000
+    $ms = New-Object System.IO.MemoryStream; $w = New-Object System.IO.BinaryWriter($ms)
+    $w.Write([Text.Encoding]::ASCII.GetBytes('RIFF')); $w.Write([uint32](36 + $len)); $w.Write([Text.Encoding]::ASCII.GetBytes('WAVE'))
+    $w.Write([Text.Encoding]::ASCII.GetBytes('fmt ')); $w.Write([uint32]16); $w.Write([uint16]1); $w.Write([uint16]1)
+    $w.Write([uint32]$rate); $w.Write([uint32]($rate * 2)); $w.Write([uint16]2); $w.Write([uint16]16)
+    $w.Write([Text.Encoding]::ASCII.GetBytes('data')); $w.Write([uint32]$len); $w.Write((New-Object byte[] $len)); $w.Flush()
+    [IO.File]::WriteAllBytes($Path, $ms.ToArray())
+}
+
+$failures = New-Object System.Collections.Generic.List[string]
+$port = 18999
+function Invoke-Case([string]$Name, [string]$Mode, [int]$ExpectExit, [string[]]$Expect, [double]$TargetMs = 1000) {
+    $dir = Join-Path ([IO.Path]::GetTempPath()) ("murmur-gate-mock-" + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $dir | Out-Null
+    $wav = Join-Path $dir 'in.wav'; New-SilentWav $wav
+    $env:MURMUR_GATE_MOCK = '1'; $env:MOCK_GENIEX_MODE = $Mode; $env:MOCK_GENIEX_PORT = "$port"
+    try {
+        $out = & pwsh -NoProfile -File $gate -WavPath $wav -ExpectedText 'What is the weather today' `
+            -GeniexPath $fake -ServerUrl "http://127.0.0.1:$port" -ServerMode Restart -Runs 3 `
+            -TargetMs $TargetMs -OutDir (Join-Path $dir 'run') -TimeoutSec 30 *>&1 | Out-String
+        $code = $LASTEXITCODE
+    }
+    finally {
+        Get-Process pwsh -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'mock/geniex serve' } | Stop-Process -Force -ErrorAction SilentlyContinue
+    }
+    if ($code -ne $ExpectExit) { $failures.Add("$Name : exit $code, expected $ExpectExit`n$out") ; return }
+    foreach ($e in $Expect) { if ($out -notmatch $e) { $failures.Add("$Name : output lacks /$e/`n$out"); return } }
+    if (-not (Test-Path (Join-Path $dir 'run' 'summary.txt'))) { $failures.Add("$Name : no summary.txt") }
+    Write-Host "ok - $Name"
+    $script:port++
+}
+
+Invoke-Case 'NPU run passes' 'npu' 0 @('NPU GATE: PASS', 'SPEED .*: PASS', '\[PASS\s*\] Server on NPU', '\[OK\s*\] GGML_HEXAGON_HOSTBUF=0', 'Hexagon arch: v73', 'M2 can start')
+Invoke-Case 'CPU fallback fails' 'cpu' 1 @('NPU GATE: FAIL', '\[FAIL\s*\] CLI on NPU', 'Whisper backup')
+Invoke-Case 'answering instead of transcribing fails' 'answer' 1 @('NPU GATE: FAIL', 'answered instead of transcribing')
+Invoke-Case 'slow run misses speed target' 'npu' 0 @('NPU GATE: PASS', 'SPEED .*: FAIL', 'Whisper backup becomes the default') 50
+
+if ($failures.Count -gt 0) { $failures | ForEach-Object { Write-Host "FAIL: $_" -ForegroundColor Red }; exit 1 }
+Write-Host 'All mock cases passed.'
+exit 0
