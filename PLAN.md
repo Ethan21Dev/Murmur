@@ -99,6 +99,9 @@ Unit tests for the text pipeline, vocabulary/corrections and GenieX client (mock
 
 ## 13. Milestones
 - [ ] M1: NPU audio gate (laptop). Stop and report if it fails.
+  - [x] Gate tooling written and tested in the cloud: `tools/npu-gate/Invoke-NpuGate.ps1`, helper module, 51 unit tests and 4 mock end-to-end runs pass (Dec 17).
+  - [x] M1 run guide: `tools/npu-gate/README.md` (Dec 17).
+  - [ ] Gate run on the XPS 13 with GenieX v0.13.0 (pending: Ethan runs it and pastes the summary back).
 - [ ] M2: Shell: tray, single instance, settings, hotkey, overlay.
 - [ ] M3: Recording + GenieX client + insert with clipboard restore.
 - [ ] M4: Vocabulary, corrections, cleanup toggle, plain/message styles.
@@ -121,4 +124,5 @@ All v1 acceptance criteria pass on the XPS 13 with Wi-Fi off, the app reports th
 - Offline test. Cloud sessions can write the code and unit tests; everything above runs on the laptop.
 
 ## 17. Change log
-(empty)
+- Dec 17: M1 split into cloud-written gate tooling (done) and the on-laptop run (pending). No scope change.
+- Dec 17: M1 test sentence is "What is the weather today", a question on purpose, so the gate also catches the model answering instead of transcribing (risk in section 14).
