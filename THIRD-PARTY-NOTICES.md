@@ -13,10 +13,10 @@ The installer is built with [Inno Setup](https://jrsoftware.org/isinfo.php), © 
 
 ## Not included
 
-Murmur doesn't include these. You install or download them yourself, under their own terms:
+Murmur doesn't include these. You install or download them yourself, from their official pages and under their own terms:
 
-- **GenieX** (Qualcomm), the runtime that runs the speech model on the NPU.
-- **Gemma 4 E2B** (Google), the speech model. GenieX downloads it from its source, and it's covered by Google's Gemma terms of use.
+- **GenieX** (Qualcomm), the free runtime that runs the speech model on the NPU. Download and install it from Qualcomm's [GenieX CLI install guide](https://geniex.aihub.qualcomm.com/en/run/cli/install).
+- **Gemma 4 E2B** (Google DeepMind), the speech model, in the 4-bit version Murmur uses: [google/gemma-4-E2B-it-qat-q4_0-gguf](https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf) on Hugging Face, Google's official page for it. GenieX downloads it from there with `geniex pull google/gemma-4-E2B-it-qat-q4_0-gguf`. Google releases it under the [Apache 2.0 license](https://ai.google.dev/gemma/docs/gemma_4_license). More about Gemma: [Google DeepMind's Gemma page](https://deepmind.google/models/gemma/).
 
 ## MIT License (applies to .NET, NAudio and C#/WinRT above)
 

@@ -94,4 +94,4 @@ Murmur is released under the [MIT License](LICENSE).
 
 ## Acknowledgements
 
-Murmur is an independent project. It isn't affiliated with or endorsed by Qualcomm, Google, Dell or Microsoft. Snapdragon and Hexagon are trademarks of Qualcomm Incorporated, and Gemma is a trademark of Google LLC. Murmur doesn't include GenieX or the Gemma model; you download them yourself under their own terms. Bundled components and their licenses are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Murmur is an independent project. It isn't affiliated with or endorsed by Qualcomm, Google, Dell or Microsoft. Snapdragon and Hexagon are trademarks of Qualcomm Incorporated, and Gemma is a trademark of Google LLC. Murmur doesn't include GenieX or the Gemma model; you get them from their official pages: [GenieX](https://geniex.aihub.qualcomm.com/en/run/cli/install) from Qualcomm, and [Gemma 4 E2B](https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf) from Google (Apache 2.0). Bundled components and their licenses are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

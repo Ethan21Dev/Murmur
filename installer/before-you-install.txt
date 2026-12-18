@@ -27,8 +27,13 @@ offers to download it at the end, in a separate window that shows progress.
 On a slow connection this can take half an hour or more. You only download it
 once; after that Murmur works offline.
 
-The model is Google's Gemma model, downloaded by GenieX under Google's Gemma
-terms of use. Murmur doesn't include it.
+The model is Google's Gemma 4 E2B, released under the Apache 2.0 license.
+GenieX downloads it from Google's official page:
+https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf
+Murmur doesn't include it.
+
+GenieX itself is from Qualcomm. Its install guide:
+https://geniex.aihub.qualcomm.com/en/run/cli/install
 
 Private by design
 -----------------

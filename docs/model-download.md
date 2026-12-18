@@ -2,7 +2,7 @@
 
 Murmur uses one model, `google/gemma-4-E2B-it-qat-q4_0-gguf` (Gemma 4 E2B, 4-bit). It's the smallest audio-capable model GenieX documents, and it transcribes on the Snapdragon X Elite's NPU. The download needs the internet once; after that everything works offline.
 
-The download is about 4 GB (GenieX's documentation gives about 4.0 GiB for the model and its audio part together), so it takes a while: on a typical home connection 10 to 30 minutes, and longer on a slow one. Murmur's installer offers to start it for you at the end of setup. The model is Google's, downloaded by GenieX under Google's Gemma terms of use.
+The download is about 4 GB (GenieX's documentation gives about 4.0 GiB for the model and its audio part together), so it takes a while: on a typical home connection 10 to 30 minutes, and longer on a slow one. Murmur's installer offers to start it for you at the end of setup. The model is Google's Gemma 4 E2B, from its official page, [google/gemma-4-E2B-it-qat-q4_0-gguf](https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf) on Hugging Face, released under the [Apache 2.0 license](https://ai.google.dev/gemma/docs/gemma_4_license).
 
 ## Download
 
