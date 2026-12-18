@@ -35,7 +35,7 @@ v1 (confirmed Dec 17):
 - Record WAV, send to GenieX, insert text with clipboard restore.
 - Styles: plain and message only.
 - Custom vocabulary and whole-word correction rules (global).
-- Filler-word cleanup, on by default (confirmed Dec 17). Smart formatting (Ethan asked Dec 17): turns spoken lists into bullet or numbered lists, adds paragraph breaks, and tidies text layout while keeping the meaning. Done in the same model request; ASSUMED automatic with an off switch.
+- Filler-word cleanup, on by default (confirmed Dec 17). Self-corrections (Ethan asked Dec 18): when he starts a phrase and changes his mind mid-sentence, only what he meant is kept. Done in the same model request as filler cleanup and turned off by the same cleanup toggle. Smart formatting (Ethan asked Dec 17): turns spoken lists into bullet or numbered lists, adds paragraph breaks, and tidies text layout while keeping the meaning. Done in the same model request; ASSUMED automatic with an off switch.
 - GenieX client: health check, timeouts, optional auto-launch, NPU log check.
 
 Later (v1.1+), confirmed Dec 17:
@@ -53,6 +53,7 @@ Later (v1.1+), confirmed Dec 17:
 - [ ] Vocabulary/corrections: done when a custom term and a whole-word rule apply even with model cleanup off.
 - [ ] GenieX client: done when "GenieX isn't running", timeout and NPU load failure each show an actionable message and the app recovers.
 - [ ] Offline: done when a full dictation works with Wi-Fi off.
+- [ ] Cleanup: done when "um" and "uh" are removed, and a sentence like "Send it Tuesday, no, Wednesday" comes out as "Send it Wednesday"; with cleanup off, both come through as spoken.
 - [ ] Formatting: done when a spoken list of three items comes out as a bullet list.
 - [ ] Speed: done when a five-word sentence shows up in under 1 second after key release.
 
@@ -82,7 +83,7 @@ Speed target (confirmed Dec 17): a short sentence of about five words shows up i
 ## 8. Data model
 - Settings JSON in %AppData%.
 - Vocabulary and correction rules as JSON lists.
-- Temp WAVs in a private app-data temp folder, deleted after each run unless audio history is on.
+- Audio stays in memory for the length of one dictation and is never written to disk (changed Dec 18, see change log). Audio history, if added later, is off by default.
 - History (later): local file or SQLite, off by default.
 
 ## 9. Integrations
@@ -105,13 +106,16 @@ Unit tests for the text pipeline, vocabulary/corrections and GenieX client (mock
     - Dec 18 TTS-sample run: server transcript exact (WER 0), CLI and server both on the NPU (HTP0 session, Hexagon v73), HOSTBUF=0 OK, warm release-to-text median 594 ms (576 to 632). Cold: first server request about 10.3 s, CLI cold run about 14.1 s. It showed FAIL only because the CLI transcript scorer read spinner text; fixed below. E2B stays the default; no switch to Whisper.
     - Dec 18 mic run (-Record, Ethan's own voice, -ServerMode UseExisting on the server the TTS run started): server transcript exact (WER 0), CLI on the NPU (HTP0, v73), warm release-to-text median 630 ms (613 to 648; prompt+audio 233 ms, generation 205 ms), CLI cold run about 22.4 s. It printed FAIL from the old CLI scoring ("encoding..." spinner lines), and Server on NPU UNKNOWN plus a HOSTBUF warning because it could not see the running server's log; that server was the one the TTS run started with HOSTBUF=0, whose log showed the HTP0 session. Both fixed below.
     - Cold load is about 10 s, so M2/M3 must load and warm the model when Murmur starts at login, before the first dictation.
-- [ ] M2: Shell: tray, single instance, settings, hotkey, overlay.
+- [x] M2: Shell: tray, single instance, settings, hotkey, overlay. Merged Dec 18 (PR #2).
   - [x] Shell code written and tested in the cloud (Dec 18): `src/Murmur.Core` (settings store, hotkey engine, overlay state, dictation flow with a stand-in pipeline) and `src/Murmur.App` (WPF tray, low-level keyboard hook, overlay, settings window, single instance, start at login). 76 unit tests pass; the app builds for win-arm64.
   - [x] Laptop test guide: `docs/M2-shell-test.md` (Dec 18).
-  - [ ] Laptop check on the XPS 13 (hotkey in editor, browser and terminal; overlay states; tray; settings; single instance).
-- [ ] M3: Recording + GenieX client + insert with clipboard restore.
-- [ ] M4: Vocabulary, corrections, cleanup toggle, plain/message styles.
-- [ ] M5: Error handling, offline test, installer and guides.
+  - [x] Laptop check on the XPS 13 (Dec 18): Ethan ran the app and was happy with how it works ("I like the way that it works"). He didn't report the checklist line by line, so the hotkey and overlay criteria in section 4 are rechecked with real dictation in M3. One unit test failed on Windows only (time zone in the test clock); fixed.
+- [x] M3: Recording + GenieX client + insert with clipboard restore. Merged Dec 18 (PR #3).
+  - [x] Code written and tested in the cloud (Dec 18): audio conversion to 16 kHz mono WAV, silence check, splitting of long takes, GenieX client (loopback only, no proxy, timeouts), GenieX start and model warm-up at launch, dictation pipeline; in the app, WASAPI microphone capture (NAudio 3.3.0), paste with clipboard restore, microphone picker and GenieX status. 126 unit tests pass; the app builds for win-arm64.
+  - [x] Laptop test guide: `docs/M3-dictation-test.md` (Dec 18).
+  - [x] Laptop check on the XPS 13 (Dec 18): GenieX loaded at start (about 13 s), three takes pasted, release to text 870, 960 and 936 ms (model 700 to 868 ms, microphone stop 72 to 207 ms), 48 kHz stereo mic converted fine. Ethan said "Merge and start M4". He didn't report the checklist line by line (apps, clipboard restore, long take, error cases), so those section 4 boxes stay open and are rechecked in M4's laptop check. Speed is under 1 s but tight; M4 logs each step's time.
+- [ ] M4: Vocabulary, corrections, cleanup toggle (fillers and self-corrections), plain/message styles.
+- [ ] M5: Error handling, offline test, installer and guides. Also: warn and offer a GenieX restart when it runs without GGML_HEXAGON_HOSTBUF=0, and confirm NPU use from GenieX logs (moved from M3, Dec 18).
 
 ## 14. Risks and open questions
 - Gemma 4 E2B audio on the NPU may not work on GenieX v0.13.0; that is the gate.
@@ -140,3 +144,10 @@ All v1 acceptance criteria pass on the XPS 13 with Wi-Fi off, the app reports th
 - Dec 18: M2 hotkey details, ASSUMED: Esc while recording cancels the take, and in hold mode a tap shorter than 250 ms is ignored. When the hotkey fires while Alt or Win is held, Murmur sends an unassigned key (0xE8) so releasing Alt doesn't open the app's menu bar. The ` key-up is swallowed even if Alt is released first.
 - Dec 18: M2 overlay shows on the primary monitor's work area, ASSUMED. Multi-monitor placement can follow later.
 - Dec 18: Start at login uses the per-user Run registry key (HKCU) until the MSIX installer in M5, which will switch to an MSIX startup task. Settings that later milestones use (style, cleanup, model, launch GenieX) are saved in M2 but not acted on yet; microphone, vocabulary and corrections UI come in M3 and M4. No scope change.
+- Dec 18: M3 keeps each take's audio in memory and sends it straight to GenieX, instead of writing a temp WAV to app-data. Nothing to clean up and nothing left on disk if Murmur crashes. Section 8 updated.
+- Dec 18: M3 details, ASSUMED: takes with no sound above about -48 dBFS, or shorter than a quarter second, are not sent to the model ("Didn't hear anything"). Takes longer than 28 s are split at a pause and sent as several requests, because Gemma's audio input is documented for clips of about 30 s; the 30 s limit on GenieX is not measured yet.
+- Dec 18: M3 paste details: Murmur waits up to 1.5 s for the hotkey's modifier keys to be let go before sending Ctrl+V; if Alt is still held, the text is left on the clipboard and the overlay says to press Ctrl+V. The previous clipboard comes back 400 ms after the paste unless something else was copied meanwhile. Murmur's clipboard text is marked so Windows clipboard history and cloud clipboard skip it.
+- Dec 18: M3 starts GenieX itself when "Start GenieX automatically" is on: `geniex serve --think=false` with GGML_HEXAGON_HOSTBUF=0, hidden, as the M1 gate did, then sends a half-second silent clip to load the model. GenieX keeps running after Murmur quits. Per-clip timeout is 20 s once the model is loaded and 120 s before.
+- Dec 18: Moved to M5 (scope moved, not dropped): the warning and restart offer when GenieX is already running without GGML_HEXAGON_HOSTBUF=0 (decision 4), and confirming NPU use from GenieX's logs. Both need GenieX's log output, which M5's error-handling work covers. M3 starts its own GenieX with the variable set.
+- Dec 18: NAudio 3.3.0 (current stable line) is used. It marks WasapiCapture obsolete in favour of a new recorder API; Murmur keeps WasapiCapture for now and can move later. Overlay errors now wrap and stay 6 s instead of 4 s so longer fixes can be read. Esc cancels only while recording, not while GenieX is working.
+- Dec 18: Added to M4 at Ethan's request ("Add it to M4"): self-corrections. When he starts a phrase and changes his mind mid-sentence, the text keeps only what he meant. Same model request as filler cleanup, under the same cleanup toggle; new Cleanup acceptance criterion in section 4. M3 still writes the words exactly as spoken.

@@ -148,4 +148,17 @@ public sealed class SettingsStoreTests : IDisposable
     {
         Assert.Equal(Hotkey.Default, new MurmurSettings { Hotkey = "garbage" }.GetHotkey());
     }
+
+    [Theory]
+    [InlineData(null, null, false)]
+    [InlineData("  ", null, false)]
+    [InlineData("\"C:\\GenieX\\geniex.exe\"", "C:\\GenieX\\geniex.exe", false)]
+    [InlineData("C:\\GenieX", null, true)]
+    public void Geniex_path_is_tidied_or_dropped(string? given, string? expected, bool repaired)
+    {
+        var s = new MurmurSettings { GeniexPath = given };
+        var repairs = SettingsStore.Repair(s);
+        Assert.Equal(expected, s.GeniexPath);
+        Assert.Equal(repaired, repairs.Count > 0);
+    }
 }

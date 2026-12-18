@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
@@ -6,12 +7,13 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Murmur.Core.Hotkeys;
 using Murmur.Core.Settings;
+using Murmur.Core.Transcription;
 using CoreModifiers = Murmur.Core.Hotkeys.Modifiers;
 
 namespace Murmur.App;
 
 /// <summary>
-/// Settings: hotkey and mode, style, cleanup, start at login, GenieX.
+/// Settings: hotkey and mode, microphone, style, cleanup, start at login, GenieX.
 /// Works on a copy; <see cref="Saved"/> hands back the new settings.
 /// </summary>
 public partial class SettingsWindow : Window
@@ -22,8 +24,13 @@ public partial class SettingsWindow : Window
     private Hotkey _hotkey;
     private bool _capturing;
 
+    /// <summary>One row of the microphone list. Id null is the Windows default.</summary>
+    public sealed record MicChoice(string? Id, string Name);
+
     /// <param name="suspendHotkey">Called with true while a new hotkey is being typed, so it does not start a dictation.</param>
-    public SettingsWindow(MurmurSettings current, string settingsPath, Action<bool> suspendHotkey)
+    /// <param name="microphones">Working microphones as (id, name).</param>
+    public SettingsWindow(MurmurSettings current, string settingsPath, Action<bool> suspendHotkey,
+        IReadOnlyList<(string Id, string Name)> microphones, SpeechState speech)
     {
         InitializeComponent();
         _draft = current.Clone();
@@ -42,10 +49,23 @@ public partial class SettingsWindow : Window
         LaunchGenieXBox.IsChecked = _draft.LaunchGenieX;
         ModelBox.Text = _draft.Model;
         ServerBox.Text = _draft.ServerUrl;
+        GeniexBox.Text = _draft.GeniexPath ?? "";
+        ShowSpeech(speech);
+
+        var mics = new List<MicChoice> { new(null, "Windows default microphone") };
+        foreach (var (id, name) in microphones) mics.Add(new MicChoice(id, name));
+        if (_draft.MicrophoneId is not null && !mics.Exists(m => m.Id == _draft.MicrophoneId))
+            mics.Add(new MicChoice(_draft.MicrophoneId, "Chosen microphone (not connected)"));
+        MicBox.ItemsSource = mics;
+        MicBox.SelectedItem = mics.Find(m => m.Id == _draft.MicrophoneId) ?? mics[0];
         Closed += (_, _) => StopCapture();
     }
 
     public event Action<MurmurSettings>? Saved;
+
+    /// <summary>Shows where GenieX stands, under the GenieX fields.</summary>
+    public void ShowSpeech(SpeechState speech) =>
+        SpeechStatusText.Text = "GenieX: " + (speech.IsReady ? "ready" : speech.Message);
 
     private void ChangeHotkey_Click(object sender, RoutedEventArgs e)
     {
@@ -154,6 +174,14 @@ public partial class SettingsWindow : Window
         _draft.LaunchGenieX = LaunchGenieXBox.IsChecked == true;
         _draft.Model = ModelBox.Text.Trim();
         _draft.ServerUrl = ServerBox.Text.Trim().TrimEnd('/');
+        var geniex = GeniexBox.Text.Trim().Trim('"');
+        if (geniex.Length > 0 && !geniex.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            ShowError("The geniex.exe location must be the full path to geniex.exe, or empty.");
+            return;
+        }
+        _draft.GeniexPath = geniex.Length == 0 ? null : geniex;
+        _draft.MicrophoneId = (MicBox.SelectedItem as MicChoice)?.Id;
 
         Saved?.Invoke(_draft);
         Close();

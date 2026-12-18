@@ -29,7 +29,7 @@ public sealed class MurmurSettings
     [JsonConverter(typeof(JsonStringEnumConverter<HotkeyMode>))]
     public HotkeyMode HotkeyMode { get; set; } = HotkeyMode.Hold;
 
-    /// <summary>WASAPI device id; null means the Windows default microphone (used from M3).</summary>
+    /// <summary>WASAPI device id; null means the Windows default microphone.</summary>
     public string? MicrophoneId { get; set; }
 
     [JsonConverter(typeof(JsonStringEnumConverter<DictationStyle>))]
@@ -44,8 +44,11 @@ public sealed class MurmurSettings
     /// <summary>Set once the first-run "start at login?" question has been answered.</summary>
     public bool StartAtLoginAsked { get; set; }
 
-    /// <summary>Start the GenieX server if it is not running (used from M3).</summary>
+    /// <summary>Start the GenieX server if it is not running.</summary>
     public bool LaunchGenieX { get; set; } = true;
+
+    /// <summary>Full path to geniex.exe; null means find it in the usual places.</summary>
+    public string? GeniexPath { get; set; }
 
     public string Model { get; set; } = DefaultModel;
 
@@ -72,6 +75,7 @@ public sealed class MurmurSettings
         StartAtLogin = StartAtLogin,
         StartAtLoginAsked = StartAtLoginAsked,
         LaunchGenieX = LaunchGenieX,
+        GeniexPath = GeniexPath,
         Model = Model,
         ServerUrl = ServerUrl,
         Vocabulary = [.. Vocabulary],

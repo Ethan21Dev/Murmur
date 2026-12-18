@@ -41,7 +41,7 @@
                 </Grid>
             </Grid>
             <TextBlock x:Name="Label" Foreground="#FFF2F2F2" FontSize="13" FontFamily="Segoe UI Variable Text, Segoe UI"
-                       VerticalAlignment="Center" MaxWidth="420" TextTrimming="CharacterEllipsis" />
+                       VerticalAlignment="Center" MaxWidth="460" TextWrapping="Wrap" />
         </StackPanel>
     </Border>
 </Window>

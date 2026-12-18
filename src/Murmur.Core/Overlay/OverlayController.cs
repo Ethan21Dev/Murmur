@@ -32,7 +32,7 @@ public sealed class OverlayController
     }
 
     public int SuccessMs { get; set; } = 900;
-    public int ErrorMs { get; set; } = 4000;
+    public int ErrorMs { get; set; } = 6000;
 
     public OverlayView Current { get; private set; }
 

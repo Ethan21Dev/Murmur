@@ -1,19 +1,23 @@
 using System;
 using System.Linq;
+using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
+using Murmur.App.Audio;
+using Murmur.App.Insert;
 using Murmur.App.Native;
 using Murmur.Core.Dictation;
 using Murmur.Core.Hotkeys;
 using Murmur.Core.Overlay;
 using Murmur.Core.Settings;
+using Murmur.Core.Transcription;
 
 namespace Murmur.App;
 
 /// <summary>
-/// Wires the shell together: one instance, settings, hotkey hook, overlay,
-/// tray. In M2 a dictation only drives the overlay (<see cref="ShellCheckPipeline"/>);
-/// M3 swaps in recording, GenieX and text insertion.
+/// Wires the app together: one instance, settings, hotkey hook, overlay,
+/// tray, and the dictation pipeline (microphone, GenieX, paste). GenieX is
+/// started and the model warmed up in the background at launch.
 /// </summary>
 public partial class App : Application
 {
@@ -26,6 +30,9 @@ public partial class App : Application
     private KeyboardHook? _hook;
     private TrayIcon? _tray;
     private SettingsWindow? _settingsWindow;
+    private GenieXSupervisor _supervisor = null!;
+    private GenieXClient _client = null!;
+    private readonly CancellationTokenSource _quit = new();
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -52,7 +59,22 @@ public partial class App : Application
         _engine = new HotkeyEngine(_settings.GetHotkey(), _settings.HotkeyMode);
         _overlay = new OverlayController();
         _ = new OverlayWindow(_overlay); // shows itself when the overlay has something to say
-        _dictation = new DictationCoordinator(new ShellCheckPipeline(), _overlay, _engine.NotifyRecordingEnded);
+        _supervisor = new GenieXSupervisor(new GenieXLauncher());
+        _supervisor.StateChanged += state => Dispatcher.BeginInvoke(() => OnSpeechState(state));
+        _client = NewClient();
+        var pipeline = new GenieXDictationPipeline(
+            new MicrophoneRecorder(() => _settings.MicrophoneId),
+            () => _client,
+            new ClipboardInserter(),
+            () => _supervisor.State.IsReady,
+            Log.Write,
+            serverMissing: () =>
+            {
+                if (!_settings.LaunchGenieX) return false;
+                Dispatcher.BeginInvoke(EnsureSpeech);
+                return true;
+            });
+        _dictation = new DictationCoordinator(pipeline, _overlay, _engine.NotifyRecordingEnded);
 
         _hook = new KeyboardHook(_engine);
         _hook.ActionRaised += a => Dispatcher.BeginInvoke(() => Run(a));
@@ -79,6 +101,8 @@ public partial class App : Application
 
         if (!_settings.StartAtLoginAsked) AskStartAtLogin();
         else ApplyStartAtLogin();
+
+        EnsureSpeech();
 
         if (!background)
             _tray.ShowNotice("Murmur is running", $"Hold {_engine.Hotkey.ToDisplayString()} to dictate. Murmur lives in the notification area.");
@@ -113,7 +137,24 @@ public partial class App : Application
         UpdateTray();
     }
 
-    private void UpdateTray() => _tray?.Update(_engine.Hotkey.ToDisplayString(), _trayPaused);
+    private void UpdateTray() => _tray?.Update(_engine.Hotkey.ToDisplayString(), _trayPaused, _supervisor.State);
+
+    private GenieXClient NewClient() => new(_settings.ServerUrl, _settings.Model);
+
+    /// <summary>Starts GenieX if needed and loads the model, in the background.</summary>
+    private void EnsureSpeech() => _ = _supervisor.EnsureReadyAsync(_client, _settings.Clone(), _quit.Token);
+
+    private SpeechStatus _lastSpeech = SpeechStatus.Checking;
+
+    private void OnSpeechState(SpeechState state)
+    {
+        Log.Write($"Speech engine: {state.Status}: {state.Message}");
+        UpdateTray();
+        _settingsWindow?.ShowSpeech(state);
+        bool problem = state.Status is SpeechStatus.NotRunning or SpeechStatus.NotFound or SpeechStatus.Failed;
+        if (problem && state.Status != _lastSpeech) _tray?.ShowNotice("Murmur can't dictate yet", state.Message);
+        _lastSpeech = state.Status;
+    }
 
     private void ShowSettings()
     {
@@ -123,7 +164,8 @@ public partial class App : Application
             return;
         }
         // Typing a new hotkey must not start a dictation.
-        _settingsWindow = new SettingsWindow(_settings, _store.Path, capturing => { _capturingHotkey = capturing; ApplyPause(); });
+        _settingsWindow = new SettingsWindow(_settings, _store.Path, capturing => { _capturingHotkey = capturing; ApplyPause(); },
+            MicrophoneRecorder.ListMicrophones(), _supervisor.State);
         _settingsWindow.Saved += OnSettingsSaved;
         _settingsWindow.Closed += (_, _) =>
         {
@@ -137,12 +179,21 @@ public partial class App : Application
 
     private void OnSettingsSaved(MurmurSettings updated)
     {
+        bool speechChanged = updated.ServerUrl != _settings.ServerUrl || updated.Model != _settings.Model
+            || updated.LaunchGenieX != _settings.LaunchGenieX || updated.GeniexPath != _settings.GeniexPath;
         _settings = updated;
         TrySave();
         foreach (var a in _engine.Configure(_settings.GetHotkey(), _settings.HotkeyMode)) Run(a);
         ApplyStartAtLogin();
         UpdateTray();
-        Log.Write($"Settings saved: hotkey {_engine.Hotkey.ToStorageString()}, mode {_engine.Mode}, start at login {_settings.StartAtLogin}");
+        Log.Write($"Settings saved: hotkey {_engine.Hotkey.ToStorageString()}, mode {_engine.Mode}, start at login {_settings.StartAtLogin}, " +
+            $"microphone {(_settings.MicrophoneId is null ? "default" : "chosen")}, model {_settings.Model}");
+        if (speechChanged || !_supervisor.State.IsReady)
+        {
+            // A take in flight keeps the old client; it is small and is collected later.
+            _client = NewClient();
+            EnsureSpeech();
+        }
     }
 
     private void AskStartAtLogin()
@@ -182,6 +233,7 @@ public partial class App : Application
     private void Quit()
     {
         Log.Write("Quitting");
+        _quit.Cancel();
         _hook?.Dispose();
         _tray?.Dispose();
         _instance?.Dispose();

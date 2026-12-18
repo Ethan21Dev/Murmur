@@ -33,6 +33,10 @@
         </StackPanel>
         <TextBlock Style="{StaticResource Hint}" Text="Esc cancels a dictation. A tap shorter than a quarter second is ignored." />
 
+        <TextBlock Style="{StaticResource Heading}" Text="Microphone" />
+        <ComboBox x:Name="MicBox" DisplayMemberPath="Name" />
+        <TextBlock Style="{StaticResource Hint}" Text="Murmur opens the microphone only while you hold the hotkey." />
+
         <TextBlock Style="{StaticResource Heading}" Text="Text" />
         <DockPanel>
             <TextBlock Text="Style" VerticalAlignment="Center" Width="60" />
@@ -42,7 +46,7 @@
             </ComboBox>
         </DockPanel>
         <CheckBox x:Name="CleanupBox" Content="Remove filler words and format lists" Margin="0,8,0,4" />
-        <TextBlock Style="{StaticResource Hint}" Text="Style and cleanup take effect once dictation is wired up (milestone 3). Microphone choice, vocabulary and correction rules come in milestones 3 and 4." />
+        <TextBlock Style="{StaticResource Hint}" Text="Style and cleanup take effect in milestone 4, with vocabulary and correction rules. For now Murmur types what it hears." />
 
         <TextBlock Style="{StaticResource Heading}" Text="Startup and GenieX" />
         <CheckBox x:Name="StartAtLoginBox" Content="Start Murmur when I sign in to Windows" />
@@ -56,13 +60,17 @@
             <Grid.RowDefinitions>
                 <RowDefinition />
                 <RowDefinition />
+                <RowDefinition />
             </Grid.RowDefinitions>
             <TextBlock Text="Model" VerticalAlignment="Center" />
             <TextBox x:Name="ModelBox" Grid.Column="1" Padding="4,3" Margin="0,2" />
             <TextBlock Grid.Row="1" Text="GenieX address" VerticalAlignment="Center" />
             <TextBox x:Name="ServerBox" Grid.Row="1" Grid.Column="1" Padding="4,3" Margin="0,2" />
+            <TextBlock Grid.Row="2" Text="geniex.exe" VerticalAlignment="Center" />
+            <TextBox x:Name="GeniexBox" Grid.Row="2" Grid.Column="1" Padding="4,3" Margin="0,2" />
         </Grid>
-        <TextBlock Style="{StaticResource Hint}" Text="The address must be on this computer (127.0.0.1 or localhost)." />
+        <TextBlock Style="{StaticResource Hint}" Text="The address must be on this computer (127.0.0.1 or localhost). Leave geniex.exe empty and Murmur looks for it." />
+        <TextBlock x:Name="SpeechStatusText" Style="{StaticResource Hint}" Margin="0,6,0,0" />
 
         <TextBlock x:Name="ErrorText" Foreground="#FFB00020" TextWrapping="Wrap" Margin="0,12,0,0" Visibility="Collapsed" />
 
