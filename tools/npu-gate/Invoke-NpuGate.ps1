@@ -56,7 +56,15 @@ param(
     # GenieX log level for the runs the gate starts. Hexagon init lines may
     # only show at debug, so debug is the default.
     [ValidateSet('error', 'warn', 'info', 'debug', 'trace')][string]$LogLevel = 'debug',
-    [ValidateRange(10, 1800)][int]$TimeoutSec = 300
+    # Longest the cold CLI step (load + transcribe) may take before the gate
+    # stops it and reports FAIL.
+    [ValidateRange(10, 3600)][int]$InferTimeoutSec = 240,
+    # Longest one server request may take.
+    [ValidateRange(10, 1800)][int]$TimeoutSec = 120,
+    # Download the model without asking if `geniex list` does not show it.
+    [switch]$PullIfMissing,
+    # Never ask questions: do not download, do not restart a running server.
+    [switch]$NoPrompt
 )
 
 $ErrorActionPreference = 'Stop'
@@ -68,13 +76,18 @@ if (-not $ServerUrl) { $ServerUrl = $defaults.ServerUrl }
 $ServerUrl = $ServerUrl.TrimEnd('/')
 if ($TargetMs -le 0) { $TargetMs = $defaults.TargetMs }
 
-function Write-Step { param([string]$Text) Write-Host ''; Write-Host "==> $Text" -ForegroundColor Cyan }
+$script:CurrentStep = 'Preflight'
+$script:RunDir = $null
+$script:Checks = New-Object System.Collections.Generic.List[object]
+$script:Facts = [ordered]@{}
+
+function Write-Step { param([string]$Text, [string]$Step = $Text) $script:CurrentStep = $Step; Write-Host ''; Write-Host "==> $Text" -ForegroundColor Cyan }
 function Write-Note { param([string]$Text) Write-Host "    $Text" }
 function Write-Warn { param([string]$Text) Write-Host "    WARNING: $Text" -ForegroundColor Yellow }
 
 function Read-SharedText {
     # Reads a file another process may still be writing to.
-    param([string]$Path)
+    param([string]$Path, [switch]$Quiet)
     if (-not (Test-Path -LiteralPath $Path)) { return '' }
     try {
         $fs = [System.IO.File]::Open($Path, 'Open', 'Read', 'ReadWrite, Delete')
@@ -82,7 +95,7 @@ function Read-SharedText {
         finally { $fs.Dispose() }
     }
     catch {
-        Write-Warn "Could not read ${Path}: $($_.Exception.Message)"
+        if (-not $Quiet) { Write-Warn "Could not read ${Path}: $($_.Exception.Message)" }
         return ''
     }
 }
@@ -102,35 +115,91 @@ function Restore-ProcessEnv {
     foreach ($k in @($Old.Keys)) { [Environment]::SetEnvironmentVariable($k, $Old[$k], 'Process') }
 }
 
+function Stop-ProcessTree {
+    param($Process)
+    if ($null -eq $Process -or $Process.HasExited) { return }
+    if ($script:OnWindows) { & taskkill.exe /PID $Process.Id /T /F 2>&1 | Out-Null }
+    else { try { $Process.Kill() } catch { } }
+}
+
 function Invoke-Captured {
-    # Runs an exe with output captured to files, stdin closed, and a timeout.
+    # Runs an exe with output captured to files, stdin closed and a timeout.
+    # With -Heartbeat it prints a progress line every 10 s with the last
+    # thing the program wrote, so a long step never looks frozen.
     param(
         [string]$Exe, [string[]]$Arguments, [System.Collections.IDictionary]$EnvVars = @{},
-        [string]$Name, [int]$Timeout = $TimeoutSec
+        [string]$Name, [int]$Timeout = $TimeoutSec, [switch]$Heartbeat
     )
     $out = Join-Path $script:RunDir "$Name.out.log"
     $err = Join-Path $script:RunDir "$Name.err.log"
     $argLine = Join-WindowsArguments $Arguments
     $old = Set-ProcessEnv $EnvVars
+    $p = $null
+    $timedOut = $false
     try {
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
         $p = Start-Process -FilePath $Exe -ArgumentList $argLine -NoNewWindow -PassThru `
             -RedirectStandardOutput $out -RedirectStandardError $err -RedirectStandardInput $script:EmptyFile
         $null = $p.Handle  # makes ExitCode available on Windows PowerShell 5.1
-        $timedOut = -not $p.WaitForExit($Timeout * 1000)
-        if ($timedOut) { try { $p.Kill() } catch { } }
+        Restore-ProcessEnv $old; $old = @{}
+        $nextBeat = 10
+        while (-not $p.WaitForExit(1000)) {
+            $elapsed = $sw.Elapsed.TotalSeconds
+            if ($elapsed -ge $Timeout) { $timedOut = $true; Stop-ProcessTree $p; break }
+            if ($Heartbeat -and $elapsed -ge $nextBeat) {
+                $last = Get-LastLogLine ((Read-SharedText $err -Quiet) + "`n" + (Read-SharedText $out -Quiet))
+                if (-not $last) { $last = '(no output yet)' }
+                Write-Note ("still running: {0} s (stops at {1} s) | {2}" -f [int]$elapsed, $Timeout, $last)
+                $nextBeat += 10
+            }
+        }
         $p.WaitForExit()
         $sw.Stop()
     }
-    finally { Restore-ProcessEnv $old }
+    finally {
+        Restore-ProcessEnv $old
+        # Also runs on Ctrl+C, so geniex is not left running in the background.
+        if ($null -ne $p -and -not $p.HasExited) { Stop-ProcessTree $p }
+    }
+    $stdout = Read-SharedText $out
+    $stderr = Read-SharedText $err
     [pscustomobject]@{
         ExitCode = $(if ($timedOut) { $null } else { $p.ExitCode })
         TimedOut = $timedOut
         Ms       = [math]::Round($sw.Elapsed.TotalMilliseconds)
-        Stdout   = Read-SharedText $out
-        Stderr   = Read-SharedText $err
+        Stdout   = $stdout
+        Stderr   = $stderr
+        LastLine = (Get-LastLogLine ($stderr + "`n" + $stdout))
         Command  = "$Exe $argLine"
     }
+}
+
+function Write-GateOutput {
+    param([string]$Summary, $Verdict, [object[]]$AllChecks, $Extra)
+    Write-Host ''
+    $color = 'Yellow'; if ($Verdict.Gate -eq 'PASS') { $color = 'Green' } elseif ($Verdict.Gate -eq 'FAIL') { $color = 'Red' }
+    Write-Host $Summary -ForegroundColor $color
+    if ($script:RunDir) {
+        $summaryPath = Join-Path $script:RunDir 'summary.txt'
+        Set-Content -LiteralPath $summaryPath -Value $Summary -Encoding UTF8
+        $result = [ordered]@{ verdict = $Verdict; checks = $AllChecks; facts = $script:Facts; extra = $Extra }
+        $result | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $script:RunDir 'results.json') -Encoding UTF8
+    }
+    try { Set-Clipboard -Value $Summary; Write-Host ''; Write-Host 'The summary is on your clipboard, ready to paste back.' }
+    catch { if ($script:RunDir) { Write-Host ''; Write-Host "Summary saved to $(Join-Path $script:RunDir 'summary.txt')" } }
+}
+
+function Stop-Gate {
+    # Ends the run early with a FAIL summary that names the step.
+    param([string]$Step, [string]$Detail, [string]$Next)
+    $script:Checks.Add((Get-CheckResult $Step 'FAIL' $Detail))
+    if (-not $Next) { $Next = "The gate stopped at '$Step' before it could test the NPU. Fix that step and run the gate again (logs are in the run folder)." }
+    $verdict = [pscustomobject]@{ Gate = 'FAIL'; Speed = 'UNKNOWN'; Next = $Next }
+    if ($script:RunDir) { $script:Facts['Run folder'] = $script:RunDir }
+    $all = @($script:Checks.ToArray())
+    $summary = Format-GateSummary -Checks $all -Verdict $verdict -Facts $script:Facts
+    Write-GateOutput -Summary $summary -Verdict $verdict -AllChecks $all -Extra @{ stoppedAt = $Step }
+    exit 1
 }
 
 function Find-Geniex {
@@ -246,6 +315,13 @@ public static extern bool mciGetErrorString(int errorCode, System.Text.StringBui
     finally { try { Invoke-Mci 'close murmurgate' } catch { } }
 }
 
+# Any unexpected error still ends with a FAIL summary naming the step.
+trap {
+    $msg = $_.Exception.Message
+    if ($_.InvocationInfo -and $_.InvocationInfo.ScriptLineNumber) { $msg = "$msg (line $($_.InvocationInfo.ScriptLineNumber))" }
+    Stop-Gate -Step $script:CurrentStep -Detail $msg
+}
+
 # ---------------------------------------------------------------- preflight
 Write-Step 'Preflight'
 $script:OnWindows = ([Environment]::OSVersion.Platform -eq 'Win32NT')
@@ -273,12 +349,43 @@ $geniexVersion = (($verRun.Stdout + ' ' + $verRun.Stderr) -split "`r?`n" | Where
 if (-not $geniexVersion) { $geniexVersion = 'unknown (geniex --version gave no version)' }
 $geniexVersion = $geniexVersion.Trim()
 Write-Note "GenieX version: $geniexVersion"
+$script:Facts['Date'] = (Get-Date -Format 'yyyy-MM-dd HH:mm')
+$script:Facts['Machine'] = "$env:COMPUTERNAME ($osArch, PowerShell $($PSVersionTable.PSVersion) $procArch)"
+$script:Facts['GenieX'] = $geniexVersion
+$script:Facts['Model'] = $Model
 if ($geniexVersion -notmatch '0\.13') { Write-Warn 'The plan was written for GenieX v0.13.0.' }
 
+Write-Step 'Model check'
 $listRun = Invoke-Captured -Exe $geniex -Arguments @('list') -Name 'geniex-list' -Timeout 60
-$modelCached = ($listRun.Stdout + $listRun.Stderr) -match [regex]::Escape(($Model -split ':')[0])
-if ($modelCached) { Write-Note "Model is cached: $Model" }
-else { Write-Warn "'geniex list' does not show $Model. If the steps below fail, run: geniex pull $Model" }
+$listed = Test-ModelListed -ListText ($listRun.Stdout + "`n" + $listRun.Stderr) -Model $Model
+if ($listed.Status -eq 'Missing') {
+    Write-Warn "'geniex list' does not show $Model, so it is not downloaded yet."
+    Write-Note 'Without it, the CLI step would quietly start a ~4 GB download and look frozen.'
+    Write-Note "To download it yourself (pick Q4_0 if asked):  geniex pull $Model"
+    $doPull = $PullIfMissing.IsPresent
+    if (-not $doPull -and -not $NoPrompt) {
+        Write-Host '    Download it now, with progress shown? [Y/n]' -ForegroundColor Green
+        $ans = Read-Host
+        $doPull = ($ans -eq '' -or $ans -match '^(?i)y')
+    }
+    if (-not $doPull) {
+        Stop-Gate -Step 'Model check' -Detail "$Model is not downloaded" -Next "Download the model with: geniex pull $Model (pick Q4_0 if asked), then run the gate again."
+    }
+    Write-Step "geniex pull $Model" 'Model download'
+    & $geniex pull $Model
+    if ($LASTEXITCODE -ne 0) { Stop-Gate -Step 'Model download' -Detail "geniex pull exited with $LASTEXITCODE" -Next "Run geniex pull $Model yourself to see the error, then run the gate again." }
+    $listRun = Invoke-Captured -Exe $geniex -Arguments @('list') -Name 'geniex-list-after-pull' -Timeout 60
+    $listed = Test-ModelListed -ListText ($listRun.Stdout + "`n" + $listRun.Stderr) -Model $Model
+    if ($listed.Status -eq 'Missing') {
+        Stop-Gate -Step 'Model download' -Detail "geniex pull finished but 'geniex list' still does not show $Model" -Next "Run geniex list and paste its output back; the model may be cached under another name."
+    }
+}
+if ($listed.Status -eq 'Similar') {
+    Write-Warn "'geniex list' shows a similar name, not exactly $Model :"
+    foreach ($l in $listed.Lines) { Write-Note "  $($l.Trim())" }
+    Write-Note "Going on with $Model. If the next step fails, run again with -Model '<the name above>'."
+}
+else { Write-Note "Model is downloaded: $Model" }
 
 # ------------------------------------------------------------------- sample
 Write-Step 'Sample audio'
@@ -337,12 +444,8 @@ function Get-TranscriptCheck {
     return Get-CheckResult $Name $status ("`"{0}`" (score {1}, WER {2})" -f $Text, $cmp.Score, $cmp.Wer)
 }
 
-$checks = New-Object System.Collections.Generic.List[object]
-$facts = [ordered]@{}
-$facts['Date'] = (Get-Date -Format 'yyyy-MM-dd HH:mm')
-$facts['Machine'] = "$env:COMPUTERNAME ($osArch, PowerShell $($PSVersionTable.PSVersion) $procArch)"
-$facts['GenieX'] = $geniexVersion
-$facts['Model'] = $Model
+$checks = $script:Checks
+$facts = $script:Facts
 $facts['Sample'] = "$sampleSource, $($wavInfo.DurationSec) s"
 $facts['Expected'] = $(if ($ExpectedText) { $ExpectedText } else { '(not given)' })
 
@@ -353,7 +456,8 @@ if ($SkipCli) {
     $cliNpuCheck = Get-CheckResult 'CLI on NPU' 'SKIPPED' '-SkipCli'
 }
 else {
-    Write-Step 'geniex infer --compute npu (cold: loads the model, then transcribes)'
+    Write-Step 'geniex infer --compute npu (cold: loads the model, then transcribes)' 'CLI cold run'
+    Write-Note "This can take a minute or two. A progress line prints every 10 s; it stops after $InferTimeoutSec s."
     $cliArgs = @(
         'infer', $Model, '--compute', 'npu', '--think=false',
         '--temperature', '0', '--max-tokens', '128',
@@ -361,13 +465,15 @@ else {
         '-p', ('{0} Audio: {1}' -f $defaults.UserPrompt, $cliWav)
     )
     $cliEnv = [ordered]@{ GENIEX_LOG = $LogLevel; GGML_HEX_VERBOSE = '1'; GGML_HEXAGON_HOSTBUF = '0' }
-    $cli = Invoke-Captured -Exe $geniex -Arguments $cliArgs -EnvVars $cliEnv -Name 'cli-infer'
+    $cli = Invoke-Captured -Exe $geniex -Arguments $cliArgs -EnvVars $cliEnv -Name 'cli-infer' -Timeout $InferTimeoutSec -Heartbeat
+    if ($cli.TimedOut) {
+        $last = $cli.LastLine; if (-not $last) { $last = 'no output at all' }
+        Stop-Gate -Step 'CLI cold run' -Detail "geniex infer did not finish in $InferTimeoutSec s; last output: $last" `
+            -Next "The cold CLI step timed out. Paste this summary back; cli-infer.err.log in the run folder shows how far it got. To give it longer, add -InferTimeoutSec 600."
+    }
     Write-Note "Took $($cli.Ms) ms, exit code $($cli.ExitCode)"
     $cliText = (Get-CliTranscript -Stdout $cli.Stdout -Expected $ExpectedText).Best
-    if ($cli.TimedOut) {
-        $cliTranscriptCheck = Get-CheckResult 'CLI transcript' 'FAIL' "timed out after $TimeoutSec s"
-    }
-    elseif ($cli.ExitCode -ne 0 -and [string]::IsNullOrWhiteSpace($cliText)) {
+    if ($cli.ExitCode -ne 0 -and [string]::IsNullOrWhiteSpace($cliText)) {
         $cliTranscriptCheck = Get-CheckResult 'CLI transcript' 'FAIL' "geniex exited with $($cli.ExitCode); see cli-infer.err.log"
     }
     else {
@@ -390,7 +496,7 @@ else {
 $checks.Add($cliTranscriptCheck); $checks.Add($cliNpuCheck)
 
 # ------------------------------------------------------------------- server
-Write-Step "GenieX server at $ServerUrl"
+Write-Step "GenieX server at $ServerUrl" 'Server start'
 $startedByGate = $false
 $serverOut = Join-Path $script:RunDir 'server.out.log'
 $serverErr = Join-Path $script:RunDir 'server.err.log'
@@ -398,6 +504,7 @@ $up = Test-ServerUp
 $restart = $false
 if ($up) {
     if ($ServerMode -eq 'Restart') { $restart = $true }
+    elseif ($ServerMode -eq 'Ask' -and $NoPrompt) { $restart = $false }
     elseif ($ServerMode -eq 'Ask') {
         Write-Host ''
         Write-Host '    GenieX is already running. The gate can only prove the server uses the NPU' -ForegroundColor Green
@@ -440,16 +547,22 @@ if ($restart) {
     Write-Note "Started: geniex $serveLine (pid $($srv.Id)), logs in $script:RunDir"
     $deadline = (Get-Date).AddSeconds(120)
     $up = $null
+    $nextBeat = (Get-Date).AddSeconds(10)
     while (-not $up -and (Get-Date) -lt $deadline) {
         if ($srv.HasExited) { break }
         Start-Sleep -Milliseconds 250
         $up = Test-ServerUp
+        if (-not $up -and (Get-Date) -ge $nextBeat) {
+            Write-Note ("waiting for the server... | {0}" -f (Get-LastLogLine ((Read-SharedText $serverErr -Quiet) + "`n" + (Read-SharedText $serverOut -Quiet))))
+            $nextBeat = (Get-Date).AddSeconds(10)
+        }
     }
     $sw.Stop()
     if (-not $up) {
         $tail = ((Read-SharedText $serverErr) + (Read-SharedText $serverOut)).Trim()
         if ($tail.Length -gt 600) { $tail = $tail.Substring($tail.Length - 600) }
-        throw "GenieX server did not come up at $ServerUrl. Last log lines:`n$tail"
+        Stop-Gate -Step 'Server start' -Detail "geniex serve did not answer at $ServerUrl within 120 s; last output: $(Get-LastLogLine $tail)" `
+            -Next 'The GenieX server did not start. Paste this summary back; server.err.log in the run folder shows why.'
     }
     $serverStartMs = [math]::Round($sw.Elapsed.TotalMilliseconds)
     Write-Note "Server answering after $serverStartMs ms"
@@ -466,7 +579,8 @@ if ($modelIds.Count -gt 0 -and -not ($modelIds -contains $Model)) {
 
 $body = [System.Text.Encoding]::UTF8.GetBytes((New-TranscribeRequestBody -Model $Model -WavBytes $wavBytes))
 
-Write-Note 'First request (cold if the server was just started)...'
+Write-Step 'Timing requests' 'Server requests'
+Write-Note "First request (cold if the server was just started; each request stops after $TimeoutSec s)..."
 $first = Invoke-Transcribe $body
 if (-not $first.Ok) { Write-Warn "First request failed: $($first.Error)" }
 else { Write-Note "First request: $($first.Ms) ms -> $($first.Text)" }
@@ -566,19 +680,8 @@ $verdict = Get-GateVerdict -GateChecks $gateChecks -SpeedCheck $speedCheck
 $allChecks = @($gateChecks) + @($hostbufCheck, $speedCheck)
 $summary = Format-GateSummary -Checks $allChecks -Verdict $verdict -Facts $facts
 
-Write-Host ''
-$color = 'Yellow'; if ($verdict.Gate -eq 'PASS') { $color = 'Green' } elseif ($verdict.Gate -eq 'FAIL') { $color = 'Red' }
-Write-Host $summary -ForegroundColor $color
-
-$summaryPath = Join-Path $script:RunDir 'summary.txt'
-Set-Content -LiteralPath $summaryPath -Value $summary -Encoding UTF8
-$result = [ordered]@{
-    verdict = $verdict; checks = $allChecks; facts = $facts
-    warmRunsMs = @($okRuns | ForEach-Object { $_.Ms }); firstRequestMs = $first.Ms
-}
-$result | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $script:RunDir 'results.json') -Encoding UTF8
-try { Set-Clipboard -Value $summary; Write-Host ''; Write-Host 'The summary is on your clipboard, ready to paste back.' }
-catch { Write-Host ''; Write-Host "Summary saved to $summaryPath" }
+Write-GateOutput -Summary $summary -Verdict $verdict -AllChecks $allChecks -Extra ([ordered]@{
+        warmRunsMs = @($okRuns | ForEach-Object { $_.Ms }); firstRequestMs = $first.Ms })
 if ($startedByGate) { Write-Host "GenieX keeps running in the background with GGML_HEXAGON_HOSTBUF=0 (logs: $serverOut)." }
 
 switch ($verdict.Gate) { 'PASS' { exit 0 } 'FAIL' { exit 1 } default { exit 2 } }

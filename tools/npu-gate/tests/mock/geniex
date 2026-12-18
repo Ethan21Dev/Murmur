@@ -1,6 +1,8 @@
 #!/usr/bin/env pwsh
 # Fake `geniex` for the mock run test (Linux/macOS only; not used on the laptop).
-# MOCK_GENIEX_MODE: npu (default) | cpu | answer
+# MOCK_GENIEX_MODE: npu (default) | cpu | answer | missing | hang
+#   missing: `list` shows no model until `pull` drops a marker file
+#   hang: `infer` prints one line and then sleeps (to test the timeout)
 # MOCK_GENIEX_PORT: port for `serve` (default 18999)
 $mode = $env:MOCK_GENIEX_MODE; if (-not $mode) { $mode = 'npu' }
 $port = $env:MOCK_GENIEX_PORT; if (-not $port) { $port = '18999' }
@@ -21,12 +23,22 @@ if ($mode -eq 'answer') { $reply = "I'm sorry, I don't have real-time weather da
 
 switch ($args[0]) {
     '--version' { 'geniex 0.13.0'; exit 0 }
-    'list' { 'google/gemma-4-E2B-it-qat-q4_0-gguf  Q4_0  4.0 GiB'; exit 0 }
+    'list' {
+        $marker = Join-Path ([IO.Path]::GetTempPath()) "murmur-mock-pulled-$port"
+        if ($mode -eq 'missing' -and -not (Test-Path $marker)) { 'No models cached.'; exit 0 }
+        'google/gemma-4-E2B-it-qat-q4_0-gguf  Q4_0  4.0 GiB'; exit 0
+    }
+    'pull' {
+        'Downloading... 100%'
+        New-Item -ItemType File -Force -Path (Join-Path ([IO.Path]::GetTempPath()) "murmur-mock-pulled-$port") | Out-Null
+        exit 0
+    }
     'infer' {
         $p = $null
         for ($i = 0; $i -lt $args.Count; $i++) { if ($args[$i] -eq '-p') { $p = $args[$i + 1] } }
         if ($p -notmatch 'Audio: (\S+\.wav)') { [Console]::Error.WriteLine('no audio path in prompt'); exit 3 }
         if (-not (Test-Path $Matches[1])) { [Console]::Error.WriteLine('audio file missing'); exit 4 }
+        if ($mode -eq 'hang') { [Console]::Error.WriteLine('loading model weights...'); Start-Sleep -Seconds 600 }
         Write-LoadLog
         Start-Sleep -Milliseconds 300
         $reply

@@ -24,6 +24,7 @@ The test sentence is "What is the weather today". It is a question on purpose: i
    ```powershell
    geniex pull google/gemma-4-E2B-it-qat-q4_0-gguf
    ```
+   If you skip this, the gate notices before inference and offers to download it with progress shown.
 3. The repo is on the laptop:
    ```powershell
    git clone https://github.com/ethan21dev/murmur.git
@@ -52,6 +53,8 @@ powershell -ExecutionPolicy Bypass -File .\tools\npu-gate\Invoke-NpuGate.ps1 -Re
 
 `-ServerMode UseExisting` keeps the server from step 1 (already started with the right settings), so this run measures warm speed with your real voice.
 
+The cold CLI step loads the 4 GB model, so it can take a minute or two. It prints a progress line every 10 seconds with the last thing GenieX wrote, and stops with a FAIL summary after 240 seconds instead of hanging. If you press Ctrl+C, the script also stops the `geniex` it started.
+
 **Step 3:** each run copies its summary to the clipboard. Paste it back in the chat. The summary, logs and the sample WAV are also saved in `%LOCALAPPDATA%\Murmur\npu-gate\<date-time>\`.
 
 The exit code is 0 for PASS, 1 for FAIL and 2 for INCOMPLETE.
@@ -78,9 +81,14 @@ The warm request time is the part of release-to-text that GenieX controls. In th
 | `-LogLevel debug` | GenieX log level for the runs the gate starts (default `debug`) |
 | `-ServeArgs "--think=false"` | Extra arguments when the gate starts `geniex serve` |
 | `-SkipCli` | Skip the CLI check (the gate then reports INCOMPLETE) |
+| `-InferTimeoutSec 240` | Longest the cold CLI step may take before it stops with FAIL |
+| `-TimeoutSec 120` | Longest one server request may take |
+| `-PullIfMissing` | Download the model without asking if `geniex list` does not show it |
+| `-NoPrompt` | Ask nothing: no download, no server restart |
 
 ## If something goes wrong
 
+- **Any step fails or times out**: the summary names the step and its last output, and is on your clipboard. Paste it back.
 - **"Could not find geniex.exe"**: run `where.exe /R C:\ geniex.exe` and pass the path with `-GeniexPath`.
 - **"Recording failed"**: Settings > Privacy & security > Microphone > turn on "Let desktop apps access your microphone".
 - **Server on NPU is UNKNOWN**: run again and answer yes to the restart, or add `-ServerMode Restart`.

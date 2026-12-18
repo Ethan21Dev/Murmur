@@ -388,6 +388,40 @@ function Join-WindowsArguments {
     return (($Arguments | ForEach-Object { ConvertTo-WindowsArgument $_ }) -join ' ')
 }
 
+function Test-ModelListed {
+    <#
+    Looks for the model in `geniex list` output.
+    Exact: the full name (without any :precision suffix) appears.
+    Similar: only the base name appears (for example without the org, or
+             in a differently laid out table); Lines holds those lines.
+    Missing: neither.
+    #>
+    param([AllowNull()][AllowEmptyString()][string]$ListText, [string]$Model)
+    if ($null -eq $ListText) { $ListText = '' }
+    $name = ($Model -split ':')[0]
+    $base = ($name -split '/')[-1]
+    $stem = $base -replace '(?i)-(it|instruct).*$', ''
+    $lines = @($ListText -split "`r?`n" | Where-Object { $_.Trim() })
+    if ($ListText -match [regex]::Escape($name)) {
+        return [pscustomobject]@{ Status = 'Exact'; Lines = @($lines | Where-Object { $_ -match [regex]::Escape($name) }) }
+    }
+    $similar = @($lines | Where-Object { $_ -match [regex]::Escape($base) -or ($stem.Length -ge 6 -and $_ -match [regex]::Escape($stem)) })
+    if ($similar.Count -gt 0) { return [pscustomobject]@{ Status = 'Similar'; Lines = $similar } }
+    return [pscustomobject]@{ Status = 'Missing'; Lines = @() }
+}
+
+function Get-LastLogLine {
+    <# Last non-empty line of some output, trimmed to fit one console line. #>
+    param([AllowNull()][AllowEmptyString()][string]$Text, [int]$MaxLength = 100)
+    if ([string]::IsNullOrWhiteSpace($Text)) { return '' }
+    $clean = [regex]::Replace($Text, '\x1B\[[0-9;?]*[A-Za-z]', '')
+    $parts = @($clean -split "[`r`n]+" | Where-Object { $_.Trim() })
+    if ($parts.Count -eq 0) { return '' }
+    $last = $parts[$parts.Count - 1].Trim()
+    if ($last.Length -gt $MaxLength) { $last = $last.Substring(0, $MaxLength - 3) + '...' }
+    return $last
+}
+
 function Get-CheckResult {
     param([string]$Name, [ValidateSet('PASS', 'FAIL', 'WARN', 'UNKNOWN', 'SKIPPED', 'OK', 'UNVERIFIED')][string]$Status, [string]$Detail)
     [pscustomobject]@{ Name = $Name; Status = $Status; Detail = $Detail }

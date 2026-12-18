@@ -192,6 +192,32 @@ It 'joins a full command line' {
     Assert-Equal 'infer m --compute npu -p "Transcribe. Audio: C:\x.wav"' (Join-WindowsArguments @('infer', 'm', '--compute', 'npu', '-p', 'Transcribe. Audio: C:\x.wav'))
 }
 
+# --- model list ---
+It 'finds the exact model in geniex list' {
+    $r = Test-ModelListed "NAME  PRECISION`ngoogle/gemma-4-E2B-it-qat-q4_0-gguf  Q4_0" 'google/gemma-4-E2B-it-qat-q4_0-gguf'
+    Assert-Equal 'Exact' $r.Status
+}
+It 'ignores a precision suffix on the model name' {
+    Assert-Equal 'Exact' (Test-ModelListed 'google/gemma-4-E2B-it-qat-q4_0-gguf' 'google/gemma-4-E2B-it-qat-q4_0-gguf:Q4_0').Status
+}
+It 'reports a similar name without the org' {
+    $r = Test-ModelListed "gemma-4-E2B-it-qat-q4_0-gguf   4.0 GiB" 'google/gemma-4-E2B-it-qat-q4_0-gguf'
+    Assert-Equal 'Similar' $r.Status; Assert-Equal 1 $r.Lines.Count
+}
+It 'reports a similar gemma 4 E2B build' {
+    Assert-Equal 'Similar' (Test-ModelListed 'unsloth/gemma-4-E2B-GGUF Q4_0' 'google/gemma-4-E2B-it-qat-q4_0-gguf').Status
+}
+It 'reports a missing model' {
+    Assert-Equal 'Missing' (Test-ModelListed "ai-hub-models/Qwen3-4B-Instruct-2507" 'google/gemma-4-E2B-it-qat-q4_0-gguf').Status
+}
+It 'empty list is missing' { Assert-Equal 'Missing' (Test-ModelListed '' 'google/gemma-4-E2B-it-qat-q4_0-gguf').Status }
+
+# --- last log line ---
+It 'last log line skips blank lines' { Assert-Equal 'loading 40%' (Get-LastLogLine "start`r`nloading 40%`r`n`r`n") }
+It 'last log line handles progress bars with carriage returns' { Assert-Equal '[####  ] 62%' (Get-LastLogLine "[#   ] 10%`r[####  ] 62%") }
+It 'last log line is trimmed to fit' { Assert-Equal 20 (Get-LastLogLine ('x' * 50) -MaxLength 20).Length }
+It 'last log line of nothing is empty' { Assert-Equal '' (Get-LastLogLine '') }
+
 # --- verdict ---
 function C($s) { [pscustomobject]@{ Name = 'x'; Status = $s; Detail = '' } }
 It 'all gate checks pass and speed passes' {

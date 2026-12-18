@@ -23,7 +23,7 @@ function New-SilentWav([string]$Path) {
 
 $failures = New-Object System.Collections.Generic.List[string]
 $port = 18999
-function Invoke-Case([string]$Name, [string]$Mode, [int]$ExpectExit, [string[]]$Expect, [double]$TargetMs = 1000) {
+function Invoke-Case([string]$Name, [string]$Mode, [int]$ExpectExit, [string[]]$Expect, [double]$TargetMs = 1000, [string[]]$Extra = @()) {
     $dir = Join-Path ([IO.Path]::GetTempPath()) ("murmur-gate-mock-" + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $dir | Out-Null
     $wav = Join-Path $dir 'in.wav'; New-SilentWav $wav
@@ -31,7 +31,7 @@ function Invoke-Case([string]$Name, [string]$Mode, [int]$ExpectExit, [string[]]$
     try {
         $out = & pwsh -NoProfile -File $gate -WavPath $wav -ExpectedText 'What is the weather today' `
             -GeniexPath $fake -ServerUrl "http://127.0.0.1:$port" -ServerMode Restart -Runs 3 `
-            -TargetMs $TargetMs -OutDir (Join-Path $dir 'run') -TimeoutSec 30 *>&1 | Out-String
+            -TargetMs $TargetMs -OutDir (Join-Path $dir 'run') -TimeoutSec 30 -NoPrompt @Extra *>&1 | Out-String
         $code = $LASTEXITCODE
     }
     finally {
@@ -48,6 +48,9 @@ Invoke-Case 'NPU run passes' 'npu' 0 @('NPU GATE: PASS', 'SPEED .*: PASS', '\[PA
 Invoke-Case 'CPU fallback fails' 'cpu' 1 @('NPU GATE: FAIL', '\[FAIL\s*\] CLI on NPU', 'Whisper backup')
 Invoke-Case 'answering instead of transcribing fails' 'answer' 1 @('NPU GATE: FAIL', 'answered instead of transcribing')
 Invoke-Case 'slow run misses speed target' 'npu' 0 @('NPU GATE: PASS', 'SPEED .*: FAIL', 'Whisper backup becomes the default') 50
+Invoke-Case 'missing model stops before inference' 'missing' 1 @('not downloaded yet', '\[FAIL\s*\] Model check', 'geniex pull google/gemma-4-E2B')
+Invoke-Case 'missing model is pulled with -PullIfMissing' 'missing' 0 @('Downloading\.\.\. 100%', 'NPU GATE: PASS') 1000 @('-PullIfMissing')
+Invoke-Case 'hung CLI step times out with a FAIL summary' 'hang' 1 @('still running: \d+ s .*loading model weights', '\[FAIL\s*\] CLI cold run: geniex infer did not finish in 15 s', 'InferTimeoutSec') 1000 @('-InferTimeoutSec', '15')
 
 if ($failures.Count -gt 0) { $failures | ForEach-Object { Write-Host "FAIL: $_" -ForegroundColor Red }; exit 1 }
 Write-Host 'All mock cases passed.'
