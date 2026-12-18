@@ -59,7 +59,7 @@ Later (v1.1+), confirmed Dec 17:
 ## 5. User flows and UI
 Main flow: press hotkey → overlay shows Recording with level → release → Processing → text inserted → Success, overlay fades. Tray menu: Pause dictation, Settings, Quit. Settings: hotkey + mode, microphone, style, vocabulary, correction rules, cleanup toggle, start at login, launch GenieX automatically, model name. Overlay and icons are original (small pill at bottom center above the taskbar, confirmed Dec 17).
 
-Default hotkey: hold Ctrl + the backtick/tilde key (` ~, left of 1) (changed Dec 18 from Ctrl + Windows), changeable in Settings. Ctrl + ` is also VS Code's terminal toggle; while Murmur runs it takes that combination, so VS Code won't see it unless the hotkey is changed in Settings. ASSUMED: Murmur swallows the ` keystroke while the hotkey is held so no stray backtick is typed.
+Default hotkey: hold Alt + the backtick/tilde key (` ~, left of 1) (changed Dec 18; no common Windows or VS Code binding), changeable in Settings. ASSUMED: Murmur swallows the ` keystroke while the hotkey is held so no stray backtick is typed, and must stop the app's menu bar from activating when Alt is released after dictating.
 
 ## 6. Architecture
 Components: Hotkey service (low-level keyboard hook) → Recorder (WASAPI capture to temp WAV in app-data) → GenieX client (HTTP to 127.0.0.1:18181, optional process launcher with `GGML_HEXAGON_HOSTBUF=0`, log watcher) → Text pipeline (prompt style, then deterministic vocabulary/corrections) → Inserter (clipboard save, paste, restore) → UI (overlay, tray, settings). One audio-capable model does transcription plus light cleanup in a single request.
@@ -126,4 +126,5 @@ All v1 acceptance criteria pass on the XPS 13 with Wi-Fi off, the app reports th
 ## 17. Change log
 - Dec 17: M1 split into cloud-written gate tooling (done) and the on-laptop run (pending). No scope change.
 - Dec 18: Default hotkey changed from hold Ctrl + Windows to hold Ctrl + ` (backtick/tilde), at Ethan's request. Start-menu suppression dropped, since the Windows key is no longer involved. Ctrl + ` is VS Code's terminal toggle and Murmur takes it while running.
+- Dec 18: Default hotkey changed again to hold Alt + `, because Ctrl + ` clashes with VS Code's terminal toggle (Ethan: "Pick another key"). Added: suppress menu-bar activation on Alt release.
 - Dec 17: M1 test sentence is "What is the weather today", a question on purpose, so the gate also catches the model answering instead of transcribing (risk in section 14).
