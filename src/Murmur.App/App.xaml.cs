@@ -114,6 +114,7 @@ public partial class App : Application
 
         _tray = new TrayIcon();
         _tray.PauseChanged += SetPaused;
+        _tray.PowerChanged += SetPower;
         _tray.SettingsRequested += ShowSettings;
         _tray.RestartGenieXRequested += RestartGenieX;
         _tray.OpenLogsRequested += OpenLogs;
@@ -125,7 +126,8 @@ public partial class App : Application
         if (!_settings.StartAtLoginAsked) AskStartAtLogin();
         else ApplyStartAtLogin();
 
-        EnsureSpeech();
+        if (_settings.DictationOn) EnsureSpeech();
+        else _supervisor.TurnOff();
         // Notices when GenieX closes, or when GenieX that wasn't running or wasn't found is there now.
         _watch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         _watch.Tick += (_, _) => { if (_supervisor.NeedsCheck()) EnsureSpeech(); };
@@ -164,7 +166,7 @@ public partial class App : Application
         UpdateTray();
     }
 
-    private void UpdateTray() => _tray?.Update(_engine.Hotkey.ToDisplayString(), _trayPaused, _supervisor.State);
+    private void UpdateTray() => _tray?.Update(_engine.Hotkey.ToDisplayString(), _trayPaused, _supervisor.State, _settings.DictationOn);
 
     private GenieXClient NewClient() => new(_settings.ServerUrl, _settings.Model);
 
@@ -177,9 +179,27 @@ public partial class App : Application
     private string? CannotDictate()
     {
         var state = _supervisor.State;
+        if (state.Status == SpeechStatus.Off) return state.Message;
         if (!state.IsProblem) return null;
         EnsureSpeech();
         return state.Message;
+    }
+
+    /// <summary>The tray's on/off switch. Off stops the GenieX Murmur started, so the NPU and memory are free.</summary>
+    private void SetPower(bool on)
+    {
+        if (on == _settings.DictationOn && on != _supervisor.IsOff) return;
+        _settings.DictationOn = on;
+        TrySave();
+        Log.Write(on ? "Dictation turned on from the tray" : "Dictation turned off from the tray");
+        if (on) _ = _supervisor.TurnOnAsync(_client, _settings.Clone(), _quit.Token);
+        else
+        {
+            foreach (var a in _engine.SetPaused(true)) Run(a); // ends a take in progress
+            ApplyPause();
+            _supervisor.TurnOff();
+        }
+        UpdateTray();
     }
 
     private void RestartGenieX()
@@ -248,6 +268,8 @@ public partial class App : Application
     {
         bool speechChanged = updated.ServerUrl != _settings.ServerUrl || updated.Model != _settings.Model
             || updated.LaunchGenieX != _settings.LaunchGenieX || updated.GeniexPath != _settings.GeniexPath;
+        // The tray switch may have changed while Settings was open; the switch wins.
+        updated.DictationOn = _settings.DictationOn;
         _settings = updated;
         TrySave();
         foreach (var a in _engine.Configure(_settings.GetHotkey(), _settings.HotkeyMode)) Run(a);
@@ -310,6 +332,8 @@ public partial class App : Application
         Log.Write("Quitting");
         _quit.Cancel();
         _watch?.Stop();
+        // Free the NPU: GenieX would otherwise keep the model loaded for up to a day.
+        _supervisor?.StopOwnServer("Murmur is quitting");
         _hook?.Dispose();
         _tray?.Dispose();
         _instance?.Dispose();

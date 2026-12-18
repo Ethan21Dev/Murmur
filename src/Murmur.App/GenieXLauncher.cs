@@ -10,7 +10,8 @@ namespace Murmur.App;
 /// without GGML_HEXAGON_HOSTBUF=0 (audio is read about 35% faster); the
 /// supervisor asks for the workaround again if that server fails. It also
 /// asks GenieX to keep the model loaded for 24 hours idle (default 300 s).
-/// GenieX keeps running after Murmur quits, so the model stays loaded for the next start.
+/// Murmur stops it when it quits or when dictation is turned off (0.6.0), and records it in
+/// geniex-started.json so a Murmur started later can still stop one left running.
 ///
 /// GenieX's output goes to %LocalAppData%\Murmur\logs\geniex.log through cmd.exe,
 /// so Murmur can read the NPU lines (M5) and nothing ties GenieX to Murmur's own
@@ -42,8 +43,17 @@ internal sealed class GenieXLauncher : IGenieXLauncher
         else psi.Environment.Remove("GGML_HEXAGON_HOSTBUF");
         psi.Environment["GENIEX_LOG"] = level;
         var p = Process.Start(psi) ?? throw new InvalidOperationException("geniex.exe did not start");
+        StartedRecord.Save(p, logPath);
         Log.Write($"Started GenieX: {exePath} {string.Join(' ', GenieXLaunch.Arguments)} (pid {p.Id} via cmd, " +
             (hostBufWorkaround ? "GGML_HEXAGON_HOSTBUF=0" : "without GGML_HEXAGON_HOSTBUF") + $", log level {level}, output to {logPath})");
+        return new Started(p, logPath);
+    }
+
+    public IStartedServer? Adopt()
+    {
+        var p = StartedRecord.Find(out var logPath);
+        if (p is null) return null;
+        Log.Write($"Found the GenieX an earlier Murmur started (pid {p.Id} via cmd)");
         return new Started(p, logPath);
     }
 
@@ -61,7 +71,7 @@ internal sealed class GenieXLauncher : IGenieXLauncher
         return Path.Combine(Log.Folder, $"geniex-{DateTime.Now:yyyyMMdd-HHmmss}.log");
     }
 
-    private sealed class Started(Process process, string logPath) : IStartedServer
+    private sealed class Started(Process process, string? logPath) : IStartedServer
     {
         public string? LogPath => logPath;
 
@@ -77,7 +87,66 @@ internal sealed class GenieXLauncher : IGenieXLauncher
                 if (!process.HasExited) process.Kill(entireProcessTree: true);
                 process.WaitForExit(5000);
             }
-            finally { process.Dispose(); }
+            finally
+            {
+                process.Dispose();
+                StartedRecord.Clear();
+            }
         }
+    }
+}
+
+/// <summary>
+/// Remembers the GenieX Murmur started (the cmd.exe that runs it: pid, start time, log),
+/// in %LocalAppData%\Murmur\geniex-started.json, so a Murmur started later can still stop
+/// it. The start time guards against Windows reusing the pid for another program.
+/// </summary>
+internal static class StartedRecord
+{
+    private static string FilePath => Path.Combine(Path.GetDirectoryName(Log.Folder)!, "geniex-started.json");
+
+    private sealed record Entry(int Pid, long StartTicks, string? LogPath);
+
+    public static void Save(Process p, string logPath)
+    {
+        try
+        {
+            var entry = new Entry(p.Id, p.StartTime.ToUniversalTime().Ticks, logPath);
+            File.WriteAllText(FilePath, System.Text.Json.JsonSerializer.Serialize(entry));
+        }
+        catch (Exception ex) { Log.Write("Couldn't record the GenieX Murmur started: " + ex.Message); }
+    }
+
+    public static Process? Find(out string? logPath)
+    {
+        logPath = null;
+        Entry? entry;
+        try
+        {
+            if (!File.Exists(FilePath)) return null;
+            entry = System.Text.Json.JsonSerializer.Deserialize<Entry>(File.ReadAllText(FilePath));
+        }
+        catch (Exception) { Clear(); return null; }
+        if (entry is null) { Clear(); return null; }
+        try
+        {
+            var p = Process.GetProcessById(entry.Pid);
+            // Same process only if it started at the same moment (to the millisecond) and is cmd.exe.
+            if (!p.HasExited && string.Equals(p.ProcessName, "cmd", StringComparison.OrdinalIgnoreCase)
+                && Math.Abs(p.StartTime.ToUniversalTime().Ticks - entry.StartTicks) < TimeSpan.TicksPerMillisecond)
+            {
+                logPath = entry.LogPath;
+                return p;
+            }
+            p.Dispose();
+        }
+        catch (Exception) { /* gone */ }
+        Clear();
+        return null;
+    }
+
+    public static void Clear()
+    {
+        try { File.Delete(FilePath); } catch (Exception) { }
     }
 }

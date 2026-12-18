@@ -20,7 +20,7 @@
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <RootNamespace>Murmur.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.5.1</Version>
+    <Version>0.6.0</Version>
     <Product>Murmur</Product>
     <!-- Lets the cloud build check this project on Linux; it changes nothing on Windows. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>

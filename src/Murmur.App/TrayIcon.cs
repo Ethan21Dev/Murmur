@@ -8,8 +8,8 @@ using Murmur.Core.Transcription;
 namespace Murmur.App;
 
 /// <summary>
-/// The notification-area icon and its menu: Pause dictation, Settings, Restart GenieX,
-/// Open logs folder, Quit.
+/// The notification-area icon and its menu: Dictation on (the on/off switch that frees
+/// the NPU), Pause dictation, Settings, Restart GenieX, Open logs folder, Quit.
 /// The icon is drawn in code (a rounded tile with three sound bars), so the
 /// app ships no image files.
 /// </summary>
@@ -18,12 +18,16 @@ internal sealed class TrayIcon : IDisposable
     private readonly NotifyIcon _icon;
     private readonly ToolStripMenuItem _status;
     private readonly ToolStripMenuItem _pause;
+    private readonly ToolStripMenuItem _power;
+    private readonly ToolStripMenuItem _restart;
     private Icon? _readyIcon, _pausedIcon;
 
     public TrayIcon()
     {
         _status = new ToolStripMenuItem("Murmur") { Enabled = false };
         _pause = new ToolStripMenuItem("Pause dictation") { CheckOnClick = true };
+        _power = new ToolStripMenuItem("Dictation on") { CheckOnClick = true, Checked = true, ToolTipText = "Off stops GenieX so the NPU and memory are free" };
+        _power.Click += (_, _) => PowerChanged?.Invoke(_power.Checked);
         _pause.CheckedChanged += (_, _) => PauseChanged?.Invoke(_pause.Checked);
         var settings = new ToolStripMenuItem("Settings...");
         settings.Click += (_, _) => SettingsRequested?.Invoke();
@@ -35,7 +39,8 @@ internal sealed class TrayIcon : IDisposable
         quit.Click += (_, _) => QuitRequested?.Invoke();
 
         var menu = new ContextMenuStrip();
-        menu.Items.AddRange([_status, new ToolStripSeparator(), _pause, settings, new ToolStripSeparator(), restart, logs, new ToolStripSeparator(), quit]);
+        _restart = restart;
+        menu.Items.AddRange([_status, new ToolStripSeparator(), _power, _pause, settings, new ToolStripSeparator(), restart, logs, new ToolStripSeparator(), quit]);
 
         _readyIcon = DrawIcon(Color.FromArgb(0x1F, 0x6F, 0x8B), Color.White);
         _pausedIcon = DrawIcon(Color.FromArgb(0x70, 0x70, 0x78), Color.FromArgb(0xDD, 0xDD, 0xDD));
@@ -48,13 +53,19 @@ internal sealed class TrayIcon : IDisposable
     public event Action? QuitRequested;
     public event Action? RestartGenieXRequested;
     public event Action? OpenLogsRequested;
+    /// <summary>The on/off switch was clicked; true means on.</summary>
+    public event Action<bool>? PowerChanged;
 
     /// <summary>Updates the tooltip, menu header and icon. The icon is teal only when dictation is ready.</summary>
-    public void Update(string hotkeyText, bool paused, SpeechState speech)
+    public void Update(string hotkeyText, bool paused, SpeechState speech, bool on)
     {
         if (_pause.Checked != paused) _pause.Checked = paused;
+        if (_power.Checked != on) _power.Checked = on;
+        _pause.Enabled = on;
+        _restart.Enabled = on;
         _icon.Icon = !paused && speech.IsReady ? _readyIcon : _pausedIcon;
-        var line = paused ? "Murmur: paused"
+        var line = !on ? "Murmur: off, the NPU is free"
+            : paused ? "Murmur: paused"
             : speech.IsReady && speech.Compute == ComputeKind.Cpu ? "Murmur: on the CPU, not the NPU (slow). Try Restart GenieX"
             : speech.IsReady ? $"Murmur: hold {hotkeyText} to dictate" + (speech.Compute == ComputeKind.Npu ? " (NPU)" : "")
             : speech.IsBusy ? $"Murmur: {speech.Message}..."

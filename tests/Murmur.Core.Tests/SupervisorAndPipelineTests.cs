@@ -35,6 +35,9 @@ internal sealed class FakeLauncher(string? found) : IGenieXLauncher
     public Func<int, bool, bool> ExitsAtOnce { get; set; } = (_, _) => false;
     public Action<int, bool>? OnLaunch { get; set; }
     public string? Find(string? configuredPath) => found;
+    /// <summary>A GenieX an earlier Murmur started, handed back once by Adopt.</summary>
+    public FakeStarted? Earlier { get; set; }
+    public IStartedServer? Adopt() { var e = Earlier; Earlier = null; return e is { HasExited: false } ? e : null; }
     public IStartedServer Launch(string exePath, bool hostBufWorkaround)
     {
         Launched.Add(exePath);

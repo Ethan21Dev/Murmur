@@ -14,6 +14,8 @@ public enum SpeechStatus
     /// <summary>geniex.exe could not be found.</summary>
     NotFound,
     Failed,
+    /// <summary>Turned off from the tray, so the NPU and memory are free for other models.</summary>
+    Off,
 }
 
 /// <summary>
@@ -35,6 +37,8 @@ public static class SpeechMessages
     public const string NotRunning = "GenieX isn't running. Start it, or turn on \"Start GenieX automatically\" in Settings.";
     public const string NotFound = "Murmur couldn't find geniex.exe. Install GenieX, or set where it is in Settings.";
     public const string Stopped = "GenieX stopped. Murmur is starting it again.";
+    public const string Off = "Dictation is off and the NPU is free. Turn it on from the tray menu.";
+    public const string OffButExternal = "Dictation is off, but GenieX was started outside Murmur, so it's still running and holding the model. Close it to free the NPU.";
     public const string StoppedWhileLoading = "GenieX stopped while loading the speech model. Choose Restart GenieX in the tray menu.";
     public const string NpuFailed = "GenieX couldn't load the model on the NPU. Choose Restart GenieX in the tray menu; if that doesn't help, restart the laptop.";
     public const string OnCpu = "Ready, but GenieX is using the CPU, not the NPU, so dictation will be slow. Choose Restart GenieX in the tray menu.";
@@ -66,6 +70,12 @@ public interface IGenieXLauncher
     /// GGML_HEXAGON_HOSTBUF=0, the older workaround that reads audio about a third slower.
     /// </summary>
     IStartedServer Launch(string exePath, bool hostBufWorkaround);
+
+    /// <summary>
+    /// The GenieX that an earlier Murmur started and is still running (Murmur was closed
+    /// without quitting, or crashed), so it can be stopped like one started now; null if none.
+    /// </summary>
+    IStartedServer? Adopt();
 }
 
 /// <summary>How Murmur starts `geniex serve`.</summary>
@@ -159,7 +169,7 @@ public sealed class GenieXSupervisor
     {
         lock (_gate)
         {
-            if (!CanFallBack) return false;
+            if (!CanFallBack || IsOff) return false;
             _log($"GenieX without GGML_HEXAGON_HOSTBUF: {reason}. Restarting it with GGML_HEXAGON_HOSTBUF=0 for this session.");
             UsesHostBufWorkaround = true;
             StopStarted();
@@ -182,18 +192,89 @@ public sealed class GenieXSupervisor
     {
         lock (_gate)
         {
+            if (IsOff) return Task.CompletedTask;
             if (!_running.IsCompleted) return _running;
             _running = RunAsync(server, settings, ct);
             return _running;
         }
     }
 
+    /// <summary>True while dictation is turned off from the tray.</summary>
+    public bool IsOff { get; private set; }
+
+    /// <summary>
+    /// Turns dictation off to free the NPU and memory: stops the GenieX Murmur started (or an
+    /// earlier Murmur started), which unloads the model. A GenieX started outside Murmur is
+    /// left running, and the message says so. Takes effect at once, also during a start.
+    /// </summary>
+    public void TurnOff()
+    {
+        lock (_gate)
+        {
+            IsOff = true;
+            _started ??= _launcher.Adopt();
+            bool stopped = _started is not null;
+            if (stopped)
+            {
+                _log("Turned off: stopping the GenieX Murmur started, to free the NPU");
+                StopStarted();
+            }
+            else _log(_externalInUse ? "Turned off: GenieX was started outside Murmur, so it keeps running" : "Turned off");
+            Set(SpeechStatus.Off, !stopped && _externalInUse ? SpeechMessages.OffButExternal : SpeechMessages.Off);
+        }
+    }
+
+    /// <summary>Turns dictation back on: starts GenieX if needed and loads the model.</summary>
+    public Task TurnOnAsync(IGenieXServer server, MurmurSettings settings, CancellationToken ct = default)
+    {
+        lock (_gate)
+        {
+            if (!IsOff) return _running.IsCompleted ? Task.CompletedTask : _running;
+            IsOff = false;
+            _log("Turned on");
+            // A start that was under way when dictation was turned off ends quietly; start again after it.
+            var previous = _running;
+            _running = previous.IsCompleted
+                ? RunAsync(server, settings, ct)
+                : previous.ContinueWith(_ => RunAsync(server, settings, ct), CancellationToken.None,
+                    TaskContinuationOptions.None, TaskScheduler.Default).Unwrap();
+            return _running;
+        }
+    }
+
+    /// <summary>When Murmur quits: stops the GenieX it started, so the model doesn't stay loaded. Never one started outside Murmur.</summary>
+    public void StopOwnServer(string reason)
+    {
+        lock (_gate)
+        {
+            if (_started is null) return;
+            _log($"{reason}: stopping the GenieX Murmur started");
+            StopStarted();
+        }
+    }
+
+    private bool _externalInUse;
+
     private async Task RunAsync(IGenieXServer server, MurmurSettings settings, CancellationToken ct)
     {
         try
         {
             Set(SpeechStatus.Checking, "Checking GenieX");
-            if (!await server.IsUpAsync(ct).ConfigureAwait(false))
+            bool up = await server.IsUpAsync(ct).ConfigureAwait(false);
+            if (up)
+            {
+                lock (_gate)
+                {
+                    if (_started is null && _launcher.Adopt() is { } earlier)
+                    {
+                        _started = earlier;
+                        _bigLogNoted = false;
+                        _log("Using the GenieX an earlier Murmur started" + (earlier.LogPath is null ? "" : $" (log {earlier.LogPath})"));
+                    }
+                    _externalInUse = _started is null;
+                }
+            }
+            if (!up)
             {
                 if (!settings.LaunchGenieX)
                 {
@@ -209,6 +290,7 @@ public sealed class GenieXSupervisor
                 Set(SpeechStatus.StartingServer, "Starting GenieX");
                 if (!await LaunchAsync(server, exe, UsesHostBufWorkaround, ct).ConfigureAwait(false))
                 {
+                    if (IsOff) return;
                     if (!FallBack("it didn't start")) { Fail(); return; }
                     if (!await LaunchAsync(server, exe, true, ct).ConfigureAwait(false)) { Fail(); return; }
                 }
@@ -274,6 +356,7 @@ public sealed class GenieXSupervisor
     {
         lock (_gate)
         {
+            if (IsOff) return Task.CompletedTask;
             if (!_running.IsCompleted) return _running;
             if (_started is not null)
             {
@@ -296,7 +379,7 @@ public sealed class GenieXSupervisor
     {
         lock (_gate)
         {
-            if (!_running.IsCompleted) return false;
+            if (IsOff || !_running.IsCompleted) return false;
             if (_started is { HasExited: true })
             {
                 _log("The GenieX Murmur started has exited");
@@ -386,6 +469,7 @@ public sealed class GenieXSupervisor
         IStartedServer started;
         lock (_gate)
         {
+            if (IsOff) return false;
             StopStarted();
             started = _launcher.Launch(exe, workaround);
             _started = started;
@@ -393,7 +477,7 @@ public sealed class GenieXSupervisor
             _bigLogNoted = false;
         }
         var start = _time.GetTimestamp();
-        while (_time.GetElapsedTime(start) < StartTimeout)
+        while (_time.GetElapsedTime(start) < StartTimeout && !IsOff)
         {
             await Task.Delay(PollInterval, _time, ct).ConfigureAwait(false);
             if (await server.IsUpAsync(ct).ConfigureAwait(false)) return true;
@@ -415,6 +499,8 @@ public sealed class GenieXSupervisor
 
     private void Set(SpeechStatus status, string message)
     {
+        // Once turned off, a start still under way can't change what the user sees.
+        if (IsOff && status != SpeechStatus.Off) return;
         string? npuText = status != SpeechStatus.Ready ? null
             : _started is null ? "not confirmed: GenieX was started outside Murmur, so its log can't be read"
             : Npu.Label;
