@@ -1,0 +1,80 @@
+#!/usr/bin/env pwsh
+# Fake `geniex` for the mock run test (Linux/macOS only; not used on the laptop).
+# MOCK_GENIEX_MODE: npu (default) | cpu | answer | missing | hang | cliwrong
+#   npu: `infer` stdout has spinner frames redrawn with CR, as on the laptop
+#   cliwrong: `infer` mis-hears, the server transcribes correctly
+#   missing: `list` shows no model until `pull` drops a marker file
+#   hang: `infer` prints one line and then sleeps (to test the timeout)
+# MOCK_GENIEX_PORT: port for `serve` (default 18999)
+$mode = $env:MOCK_GENIEX_MODE; if (-not $mode) { $mode = 'npu' }
+$port = $env:MOCK_GENIEX_PORT; if (-not $port) { $port = '18999' }
+$sentence = 'What is the weather today?'
+$hexLines = @(
+    'ggml-hex: Hexagon backend (experimental) : allocating new registry : ndev 1',
+    'ggml-hex: Hexagon Arch version v73',
+    'ggml-hex: allocating new session: HTP0',
+    'load_tensors:         HTP0 model buffer size =  2900.00 MiB'
+)
+function Write-LoadLog {
+    if ($mode -eq 'cpu') { [Console]::Error.WriteLine('load_tensors:          CPU model buffer size =  2900.00 MiB') }
+    else { foreach ($l in $hexLines) { [Console]::Error.WriteLine($l) } }
+    [Console]::Error.WriteLine("hostbuf=$($env:GGML_HEXAGON_HOSTBUF) log=$($env:GENIEX_LOG)")
+}
+$reply = $sentence
+if ($mode -eq 'answer') { $reply = "I'm sorry, I don't have real-time weather data." }
+
+switch ($args[0]) {
+    '--version' { 'geniex 0.13.0'; exit 0 }
+    'list' {
+        $marker = Join-Path ([IO.Path]::GetTempPath()) "murmur-mock-pulled-$port"
+        if ($mode -eq 'missing' -and -not (Test-Path $marker)) { 'No models cached.'; exit 0 }
+        'google/gemma-4-E2B-it-qat-q4_0-gguf  Q4_0  4.0 GiB'; exit 0
+    }
+    'pull' {
+        'Downloading... 100%'
+        New-Item -ItemType File -Force -Path (Join-Path ([IO.Path]::GetTempPath()) "murmur-mock-pulled-$port") | Out-Null
+        exit 0
+    }
+    'infer' {
+        $p = $null
+        for ($i = 0; $i -lt $args.Count; $i++) { if ($args[$i] -eq '-p') { $p = $args[$i + 1] } }
+        if ($p -notmatch 'Audio: (\S+\.wav)') { [Console]::Error.WriteLine('no audio path in prompt'); exit 3 }
+        if (-not (Test-Path $Matches[1])) { [Console]::Error.WriteLine('audio file missing'); exit 4 }
+        if ($mode -eq 'hang') { [Console]::Error.WriteLine('loading model weights...'); Start-Sleep -Seconds 600 }
+        Write-LoadLog
+        Start-Sleep -Milliseconds 300
+        $globe = [char]::ConvertFromUtf32(0x1F30D)
+        $cliReply = $reply; if ($mode -eq 'cliwrong') { $cliReply = 'Watt is the whether to day' }
+        [Console]::Out.Write("$globe loading model...`r$globe loading model...`r")
+        [Console]::Out.Write("$cliReply" + "ding...`r`n")
+        exit 0
+    }
+    'serve' {
+        Write-LoadLog
+        $l = New-Object System.Net.HttpListener
+        $l.Prefixes.Add("http://127.0.0.1:$port/")
+        $l.Start()
+        while ($true) {
+            $ctx = $l.GetContext()
+            $path = $ctx.Request.Url.AbsolutePath
+            $json = '{}'
+            if ($path -eq '/v1/models') {
+                $json = '{"object":"list","data":[{"id":"google/gemma-4-E2B-it-qat-q4_0-gguf:Q4_0"}]}'
+            }
+            elseif ($path -eq '/v1/chat/completions') {
+                $sr = New-Object System.IO.StreamReader($ctx.Request.InputStream)
+                $req = $sr.ReadToEnd() | ConvertFrom-Json
+                $audio = $req.messages[1].content | Where-Object { $_.type -eq 'input_audio' }
+                $text = $reply
+                if (-not $audio.input_audio.data.StartsWith('data:audio/wav;base64,')) { $text = 'BAD AUDIO PART' }
+                Start-Sleep -Milliseconds 120
+                $json = @{ choices = @(@{ message = @{ role = 'assistant'; content = $text } }); timings = @{ prompt_ms = 80.5; predicted_ms = 30.2 } } | ConvertTo-Json -Depth 6 -Compress
+            }
+            $bytes = [Text.Encoding]::UTF8.GetBytes($json)
+            $ctx.Response.ContentType = 'application/json'
+            $ctx.Response.OutputStream.Write($bytes, 0, $bytes.Length)
+            $ctx.Response.Close()
+        }
+    }
+    default { [Console]::Error.WriteLine("unknown command $($args[0])"); exit 2 }
+}

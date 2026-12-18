@@ -59,7 +59,7 @@ Later (v1.1+), confirmed Dec 17:
 ## 5. User flows and UI
 Main flow: press hotkey → overlay shows Recording with level → release → Processing → text inserted → Success, overlay fades. Tray menu: Pause dictation, Settings, Quit. Settings: hotkey + mode, microphone, style, vocabulary, correction rules, cleanup toggle, start at login, launch GenieX automatically, model name. Overlay and icons are original (small pill at bottom center above the taskbar, confirmed Dec 17).
 
-Default hotkey: hold Ctrl + Windows key (confirmed Dec 17), changeable in Settings. The app must stop the Start menu from opening when the Windows key is released after dictating, and must not block Windows shortcuts that use Ctrl + Windows with another key (such as switching desktops).
+Default hotkey: hold Alt + the backtick/tilde key (` ~, left of 1) (changed Dec 18; no common Windows or VS Code binding), changeable in Settings. ASSUMED: Murmur swallows the ` keystroke while the hotkey is held so no stray backtick is typed, and must stop the app's menu bar from activating when Alt is released after dictating.
 
 ## 6. Architecture
 Components: Hotkey service (low-level keyboard hook) → Recorder (WASAPI capture to temp WAV in app-data) → GenieX client (HTTP to 127.0.0.1:18181, optional process launcher with `GGML_HEXAGON_HOSTBUF=0`, log watcher) → Text pipeline (prompt style, then deterministic vocabulary/corrections) → Inserter (clipboard save, paste, restore) → UI (overlay, tray, settings). One audio-capable model does transcription plus light cleanup in a single request.
@@ -98,7 +98,13 @@ Runs on the laptop only. Delivered as an ARM64 MSIX installer (confirmed Dec 17)
 Unit tests for the text pipeline, vocabulary/corrections and GenieX client (mocked server). Manual laptop tests in the brief's order: sample on NPU, live mic offline, hotkey in editor/browser/terminal, clipboard restore, then cancel, timeout, empty audio, mic denied, GenieX shutdown, NPU load failure.
 
 ## 13. Milestones
-- [ ] M1: NPU audio gate (laptop). Stop and report if it fails.
+- [x] M1: NPU audio gate (laptop). Stop and report if it fails. Passed Dec 18: E2B stays the default.
+  - [x] Gate tooling written and tested in the cloud: `tools/npu-gate/Invoke-NpuGate.ps1`, helper module, 69 unit tests and 9 mock end-to-end runs pass (Dec 17; model check, progress lines and step timeouts added Dec 18 after the first laptop run sat silent at the CLI step; CLI spinner text stripped and CLI transcript made info only Dec 18; server state file for UseExisting runs Dec 18).
+  - [x] M1 run guide: `tools/npu-gate/README.md` (Dec 17).
+  - [x] Gate run on the XPS 13 with GenieX v0.13.0 (Dec 17 evening, two runs; passed on the server path).
+    - Dec 18 TTS-sample run: server transcript exact (WER 0), CLI and server both on the NPU (HTP0 session, Hexagon v73), HOSTBUF=0 OK, warm release-to-text median 594 ms (576 to 632). Cold: first server request about 10.3 s, CLI cold run about 14.1 s. It showed FAIL only because the CLI transcript scorer read spinner text; fixed below. E2B stays the default; no switch to Whisper.
+    - Dec 18 mic run (-Record, Ethan's own voice, -ServerMode UseExisting on the server the TTS run started): server transcript exact (WER 0), CLI on the NPU (HTP0, v73), warm release-to-text median 630 ms (613 to 648; prompt+audio 233 ms, generation 205 ms), CLI cold run about 22.4 s. It printed FAIL from the old CLI scoring ("encoding..." spinner lines), and Server on NPU UNKNOWN plus a HOSTBUF warning because it could not see the running server's log; that server was the one the TTS run started with HOSTBUF=0, whose log showed the HTP0 session. Both fixed below.
+    - Cold load is about 10 s, so M2/M3 must load and warm the model when Murmur starts at login, before the first dictation.
 - [ ] M2: Shell: tray, single instance, settings, hotkey, overlay.
 - [ ] M3: Recording + GenieX client + insert with clipboard restore.
 - [ ] M4: Vocabulary, corrections, cleanup toggle, plain/message styles.
@@ -121,4 +127,9 @@ All v1 acceptance criteria pass on the XPS 13 with Wi-Fi off, the app reports th
 - Offline test. Cloud sessions can write the code and unit tests; everything above runs on the laptop.
 
 ## 17. Change log
-(empty)
+- Dec 17: M1 split into cloud-written gate tooling (done) and the on-laptop run (pending). No scope change.
+- Dec 18: Default hotkey changed from hold Ctrl + Windows to hold Ctrl + ` (backtick/tilde), at Ethan's request. Start-menu suppression dropped, since the Windows key is no longer involved. Ctrl + ` is VS Code's terminal toggle and Murmur takes it while running.
+- Dec 18: Default hotkey changed again to hold Alt + `, because Ctrl + ` clashes with VS Code's terminal toggle (Ethan: "Pick another key"). Added: suppress menu-bar activation on Alt release.
+- Dec 17: M1 test sentence is "What is the weather today", a question on purpose, so the gate also catches the model answering instead of transcribing (risk in section 14).
+- Dec 18: Gate verdict now rests on the server path (CLI on NPU, server transcript, server on NPU). The CLI transcript is info only (WARN, not FAIL), since Murmur talks to the server. CLI output is cleaned of spinner frames and carriage-return redraws before scoring. /v1/models names with a :Q4_0 suffix no longer trigger a warning. No scope change.
+- Dec 18: A server the gate starts is recorded (pid, start time, HOSTBUF, log files) in %LOCALAPPDATA%\Murmur\npu-gate\server-state.json, so a later -ServerMode UseExisting run checks its NPU log and HOSTBUF instead of reporting UNKNOWN/WARN. CLI spinner lines such as "encoding..." are dropped before scoring, and NPU evidence lines are trimmed to the ggml-hex part. M1 marked passed on the server path. No scope change.
