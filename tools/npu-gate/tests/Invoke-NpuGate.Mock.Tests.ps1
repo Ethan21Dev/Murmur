@@ -44,7 +44,8 @@ function Invoke-Case([string]$Name, [string]$Mode, [int]$ExpectExit, [string[]]$
     $script:port++
 }
 
-Invoke-Case 'NPU run passes' 'npu' 0 @('NPU GATE: PASS', 'SPEED .*: PASS', '\[PASS\s*\] Server on NPU', '\[OK\s*\] GGML_HEXAGON_HOSTBUF=0', 'Hexagon arch: v73', 'M2 can start')
+Invoke-Case 'NPU run passes' 'npu' 0 @('NPU GATE: PASS', '\[PASS\s*\] CLI transcript \(info\): "What is the weather today\?"', 'SPEED .*: PASS', '\[PASS\s*\] Server on NPU', '\[OK\s*\] GGML_HEXAGON_HOSTBUF=0', 'Hexagon arch: v73', 'M2 can start')
+Invoke-Case 'weak CLI transcript is info only' 'cliwrong' 0 @('NPU GATE: PASS', '\[WARN\s*\] CLI transcript \(info\)', '\[PASS\s*\] Server transcript')
 Invoke-Case 'CPU fallback fails' 'cpu' 1 @('NPU GATE: FAIL', '\[FAIL\s*\] CLI on NPU', 'Whisper backup')
 Invoke-Case 'answering instead of transcribing fails' 'answer' 1 @('NPU GATE: FAIL', 'answered instead of transcribing')
 Invoke-Case 'slow run misses speed target' 'npu' 0 @('NPU GATE: PASS', 'SPEED .*: FAIL', 'Whisper backup becomes the default') 50

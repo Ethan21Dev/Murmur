@@ -99,9 +99,11 @@ Unit tests for the text pipeline, vocabulary/corrections and GenieX client (mock
 
 ## 13. Milestones
 - [ ] M1: NPU audio gate (laptop). Stop and report if it fails.
-  - [x] Gate tooling written and tested in the cloud: `tools/npu-gate/Invoke-NpuGate.ps1`, helper module, 61 unit tests and 7 mock end-to-end runs pass (Dec 17; model check, progress lines and step timeouts added Dec 18 after the first laptop run sat silent at the CLI step).
+  - [x] Gate tooling written and tested in the cloud: `tools/npu-gate/Invoke-NpuGate.ps1`, helper module, 64 unit tests and 8 mock end-to-end runs pass (Dec 17; model check, progress lines and step timeouts added Dec 18 after the first laptop run sat silent at the CLI step; CLI spinner text stripped and CLI transcript made info only Dec 18).
   - [x] M1 run guide: `tools/npu-gate/README.md` (Dec 17).
-  - [ ] Gate run on the XPS 13 with GenieX v0.13.0 (pending: Ethan runs it and pastes the summary back).
+  - [ ] Gate run on the XPS 13 with GenieX v0.13.0 (pending: the -Record pass with Ethan's own voice).
+    - Dec 18 TTS-sample run: server transcript exact (WER 0), CLI and server both on the NPU (HTP0 session, Hexagon v73), HOSTBUF=0 OK, warm release-to-text median 594 ms (576 to 632). Cold: first server request about 10.3 s, CLI cold run about 14.1 s. It showed FAIL only because the CLI transcript scorer read spinner text; fixed below. E2B stays the default; no switch to Whisper.
+    - Cold load is about 10 s, so M2/M3 must load and warm the model when Murmur starts at login, before the first dictation.
 - [ ] M2: Shell: tray, single instance, settings, hotkey, overlay.
 - [ ] M3: Recording + GenieX client + insert with clipboard restore.
 - [ ] M4: Vocabulary, corrections, cleanup toggle, plain/message styles.
@@ -128,3 +130,4 @@ All v1 acceptance criteria pass on the XPS 13 with Wi-Fi off, the app reports th
 - Dec 18: Default hotkey changed from hold Ctrl + Windows to hold Ctrl + ` (backtick/tilde), at Ethan's request. Start-menu suppression dropped, since the Windows key is no longer involved. Ctrl + ` is VS Code's terminal toggle and Murmur takes it while running.
 - Dec 18: Default hotkey changed again to hold Alt + `, because Ctrl + ` clashes with VS Code's terminal toggle (Ethan: "Pick another key"). Added: suppress menu-bar activation on Alt release.
 - Dec 17: M1 test sentence is "What is the weather today", a question on purpose, so the gate also catches the model answering instead of transcribing (risk in section 14).
+- Dec 18: Gate verdict now rests on the server path (CLI on NPU, server transcript, server on NPU). The CLI transcript is info only (WARN, not FAIL), since Murmur talks to the server. CLI output is cleaned of spinner frames and carriage-return redraws before scoring. /v1/models names with a :Q4_0 suffix no longer trigger a warning. No scope change.

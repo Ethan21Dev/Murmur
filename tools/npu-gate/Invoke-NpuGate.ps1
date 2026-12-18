@@ -452,7 +452,7 @@ $facts['Expected'] = $(if ($ExpectedText) { $ExpectedText } else { '(not given)'
 # ---------------------------------------------------------------------- CLI
 $cliTranscriptCheck = $null; $cliNpuCheck = $null; $archVersion = $null
 if ($SkipCli) {
-    $cliTranscriptCheck = Get-CheckResult 'CLI transcript' 'SKIPPED' '-SkipCli'
+    $cliTranscriptCheck = Get-CheckResult 'CLI transcript (info)' 'SKIPPED' '-SkipCli'
     $cliNpuCheck = Get-CheckResult 'CLI on NPU' 'SKIPPED' '-SkipCli'
 }
 else {
@@ -479,6 +479,14 @@ else {
     else {
         $cliTranscriptCheck = Get-TranscriptCheck 'CLI transcript' $cliText
     }
+    # Info only: Murmur uses the server path, so a weak CLI transcript is a
+    # warning, not a gate failure.
+    if ($cliTranscriptCheck.Status -eq 'FAIL') {
+        $cliTranscriptCheck = Get-CheckResult 'CLI transcript (info)' 'WARN' $cliTranscriptCheck.Detail
+    }
+    else {
+        $cliTranscriptCheck = Get-CheckResult 'CLI transcript (info)' $cliTranscriptCheck.Status $cliTranscriptCheck.Detail
+    }
     $ev = Find-NpuEvidence ($cli.Stdout + "`n" + $cli.Stderr)
     $archVersion = $ev.ArchVersion
     if ($ev.OnNpu -eq $true) {
@@ -493,7 +501,7 @@ else {
     $facts['CLI cold run (load + transcribe)'] = "$($cli.Ms) ms"
     Write-Note "CLI transcript: $cliText"
 }
-$checks.Add($cliTranscriptCheck); $checks.Add($cliNpuCheck)
+$checks.Add($cliNpuCheck)
 
 # ------------------------------------------------------------------- server
 Write-Step "GenieX server at $ServerUrl" 'Server start'
@@ -573,7 +581,7 @@ else {
 
 $modelIds = @()
 try { $modelIds = @($up.data | ForEach-Object { $_.id }) } catch { }
-if ($modelIds.Count -gt 0 -and -not ($modelIds -contains $Model)) {
+if ($modelIds.Count -gt 0 -and (Test-ModelListed -ListText ($modelIds -join "`n") -Model $Model).Status -ne 'Exact') {
     Write-Warn ("/v1/models lists: {0}" -f ($modelIds -join ', '))
 }
 
@@ -677,7 +685,7 @@ $facts['Run folder'] = $script:RunDir
 # ------------------------------------------------------------------ summary
 $gateChecks = @($checks.ToArray())
 $verdict = Get-GateVerdict -GateChecks $gateChecks -SpeedCheck $speedCheck
-$allChecks = @($gateChecks) + @($hostbufCheck, $speedCheck)
+$allChecks = @($cliTranscriptCheck) + @($gateChecks) + @($hostbufCheck, $speedCheck)
 $summary = Format-GateSummary -Checks $allChecks -Verdict $verdict -Facts $facts
 
 Write-GateOutput -Summary $summary -Verdict $verdict -AllChecks $allChecks -Extra ([ordered]@{

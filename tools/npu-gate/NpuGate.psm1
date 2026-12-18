@@ -155,6 +155,30 @@ function Test-IsLogLine {
     return $false
 }
 
+function Remove-SpinnerText {
+    <#
+    Strips progress/spinner text that `geniex infer` prints to stdout, such
+    as "loading model..." or a transcript with "ding..." glued on when a
+    spinner frame was not fully overwritten. Returns '' for pure progress.
+    #>
+    param([AllowNull()][AllowEmptyString()][string]$Line)
+    if ($null -eq $Line) { return '' }
+    # Keep only letters, digits, spaces and normal punctuation (drops emoji
+    # and braille spinner frames).
+    $t = [regex]::Replace($Line, "[^\p{L}\p{N}\s\.,;:!\?'`"\-\(\)%]", ' ')
+    $t = [regex]::Replace($t, '\s+', ' ').Trim()
+    if ($t -eq '') { return '' }
+    # Pure progress lines.
+    if ($t -match '^(?i)(loading|downloading|initiali[sz]ing|preparing|processing|thinking|generating|warming)\b.*\.\.\.$') { return '' }
+    if ($t -match '^\d{1,3}(\.\d+)?\s?%$') { return '' }
+    if ($t -match '^\.+$') { return '' }
+    # A spinner fragment left after the transcript: "...today?ding..."
+    $t = [regex]::Replace($t, '(?<=[\.\?!])\s?[A-Za-z]{0,12}\.\.\.$', '')
+    # Trailing progress word with an ellipsis: "today loading..."
+    $t = [regex]::Replace($t, '(?i)\s+(loading|downloading|processing|thinking|generating)[a-z ]*\.\.\.$', '')
+    return $t.Trim()
+}
+
 function Get-CliTranscript {
     <#
     Best guess at the reply inside `geniex infer` stdout. Returns the text
@@ -166,10 +190,13 @@ function Get-CliTranscript {
     $clean = [regex]::Replace($Stdout, '(?s)<think>.*?</think>', '')
     $clean = [regex]::Replace($clean, '\x1B\[[0-9;?]*[A-Za-z]', '')
     $kept = New-Object System.Collections.Generic.List[string]
-    foreach ($line in ($clean -split "`r?`n")) {
+    # Split on CR too: spinners redraw a line with a bare carriage return.
+    foreach ($line in ($clean -split '[\r\n]+')) {
         if ([string]::IsNullOrWhiteSpace($line)) { continue }
         if (Test-IsLogLine $line) { continue }
-        $kept.Add($line.Trim())
+        $t = Remove-SpinnerText $line
+        if ([string]::IsNullOrWhiteSpace($t)) { continue }
+        $kept.Add($t)
     }
     $joined = ConvertFrom-ModelOutput ($kept -join ' ')
     $best = $joined
@@ -430,8 +457,9 @@ function Get-CheckResult {
 function Get-GateVerdict {
     <#
     Combines the individual checks into the overall result.
-    GateChecks: the four checks that decide if E2B works on the NPU
-                (CLI transcript, CLI on NPU, server transcript, server on NPU).
+    GateChecks: the checks that decide if E2B works on the NPU
+                (CLI on NPU, server transcript, server on NPU). The CLI
+                transcript is info only: Murmur uses the server path.
     SpeedCheck: release-to-text against the target.
     Gate = PASS only when every gate check passes; FAIL when any fails;
     otherwise INCOMPLETE.

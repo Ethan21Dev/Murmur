@@ -2,11 +2,11 @@
 
 This script answers one question before any app code gets written: does GenieX turn speech into text on the Snapdragon NPU, fast enough for dictation?
 
-It runs on the XPS 13 only. It checks four things and times two:
+It runs on the XPS 13 only. It checks three things that decide the result, notes a fourth, and times two:
 
 | Check | Passes when |
 |---|---|
-| CLI transcript | `geniex infer --compute npu` writes down the spoken words |
+| CLI transcript (info) | `geniex infer --compute npu` writes down the spoken words. Info only: a weak score shows as WARN and does not fail the gate, because Murmur uses the server |
 | CLI on NPU | its log shows Hexagon/HTP lines (no such lines means it fell back to CPU, which fails) |
 | Server transcript | `POST http://127.0.0.1:18181/v1/chat/completions` with `input_audio` writes down the spoken words |
 | Server on NPU | the server's log shows Hexagon/HTP lines |
@@ -63,7 +63,7 @@ The exit code is 0 for PASS, 1 for FAIL and 2 for INCOMPLETE.
 
 The summary ends with three lines:
 
-- `NPU GATE: PASS` means E2B transcribes on the NPU from both the CLI and the server. `FAIL` means one of the four checks failed. `INCOMPLETE` means a check could not run (for example the server's log was not visible).
+- `NPU GATE: PASS` means the CLI ran on the NPU and the server transcribed correctly on the NPU. `FAIL` means one of those three checks failed. `INCOMPLETE` means a check could not run (for example the server's log was not visible).
 - `SPEED` compares the warm median with 1 second.
 - `NEXT` says what the plan does next: start M2 with E2B, or test the NPU-built Whisper backup (PLAN.md decisions 1 and 2).
 

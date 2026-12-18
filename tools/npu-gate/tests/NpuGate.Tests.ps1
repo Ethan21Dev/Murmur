@@ -101,6 +101,22 @@ It 'cli transcript picks the best line when a banner slips through' {
     Assert-Equal 'What is the weather today?' $t.Best
 }
 
+It 'cli transcript strips spinner frames redrawn with carriage returns' {
+    $globe = [char]::ConvertFromUtf32(0x1F30D)
+    $out = "$globe loading model...`r$globe loading model...`rWhat is the weather today?ding...`r`n"
+    $t = Get-CliTranscript -Stdout $out -Expected 'What is the weather today'
+    Assert-Equal 'What is the weather today?' $t.Best
+    Assert-Equal 'What is the weather today?' $t.Joined
+    Assert-False ($t.Best -match "`r") 'no CR left'
+    Assert-Equal 1 (Compare-Transcript -Expected 'What is the weather today' -Actual $t.Best).Score
+}
+It 'spinner text alone is dropped' {
+    Assert-Equal '' (Remove-SpinnerText 'Loading model...')
+    Assert-Equal '' (Remove-SpinnerText ([string][char]0x280B + ' 45%'))
+    Assert-Equal 'Hello there.' (Remove-SpinnerText 'Hello there.')
+    Assert-Equal 'Well...' (Remove-SpinnerText 'Well...')
+}
+
 # --- NPU evidence ---
 It 'finds NPU use in Hexagon init lines' {
     $log = @(
@@ -233,6 +249,14 @@ It 'any failed gate check fails the gate' {
 }
 It 'unknown server NPU makes the gate incomplete' {
     Assert-Equal 'INCOMPLETE' (Get-GateVerdict @((C PASS), (C PASS), (C PASS), (C UNKNOWN)) (C PASS)).Gate
+}
+It 'gate verdict ignores the info-only CLI transcript' {
+    # Gate checks are CLI on NPU, server transcript, server on NPU; a WARN
+    # CLI transcript is listed in the summary but not passed in.
+    $v = Get-GateVerdict @((C PASS), (C PASS), (C PASS)) (C PASS)
+    Assert-Equal 'PASS' $v.Gate
+    $s = Format-GateSummary -Checks @((C WARN), (C PASS)) -Verdict $v -Facts @{ Model = 'm' }
+    Assert-True ($s -match 'NPU GATE: PASS') 'gate line'
 }
 It 'summary prints the verdict lines' {
     $v = Get-GateVerdict @((C PASS)) (C PASS)

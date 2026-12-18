@@ -1,6 +1,8 @@
 #!/usr/bin/env pwsh
 # Fake `geniex` for the mock run test (Linux/macOS only; not used on the laptop).
-# MOCK_GENIEX_MODE: npu (default) | cpu | answer | missing | hang
+# MOCK_GENIEX_MODE: npu (default) | cpu | answer | missing | hang | cliwrong
+#   npu: `infer` stdout has spinner frames redrawn with CR, as on the laptop
+#   cliwrong: `infer` mis-hears, the server transcribes correctly
 #   missing: `list` shows no model until `pull` drops a marker file
 #   hang: `infer` prints one line and then sleeps (to test the timeout)
 # MOCK_GENIEX_PORT: port for `serve` (default 18999)
@@ -41,7 +43,10 @@ switch ($args[0]) {
         if ($mode -eq 'hang') { [Console]::Error.WriteLine('loading model weights...'); Start-Sleep -Seconds 600 }
         Write-LoadLog
         Start-Sleep -Milliseconds 300
-        $reply
+        $globe = [char]::ConvertFromUtf32(0x1F30D)
+        $cliReply = $reply; if ($mode -eq 'cliwrong') { $cliReply = 'Watt is the whether to day' }
+        [Console]::Out.Write("$globe loading model...`r$globe loading model...`r")
+        [Console]::Out.Write("$cliReply" + "ding...`r`n")
         exit 0
     }
     'serve' {
@@ -54,7 +59,7 @@ switch ($args[0]) {
             $path = $ctx.Request.Url.AbsolutePath
             $json = '{}'
             if ($path -eq '/v1/models') {
-                $json = '{"object":"list","data":[{"id":"google/gemma-4-E2B-it-qat-q4_0-gguf"}]}'
+                $json = '{"object":"list","data":[{"id":"google/gemma-4-E2B-it-qat-q4_0-gguf:Q4_0"}]}'
             }
             elseif ($path -eq '/v1/chat/completions') {
                 $sr = New-Object System.IO.StreamReader($ctx.Request.InputStream)
