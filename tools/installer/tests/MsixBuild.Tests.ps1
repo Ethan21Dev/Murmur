@@ -20,7 +20,7 @@ Check 'too big refused' { Throws { Get-MsixVersion '70000.0.0' } }
 Check 'too many parts refused' { Throws { Get-MsixVersion '1.2.3.4.5' } }
 Check 'project version read' { (Get-ProjectVersion (Join-Path $root '..' '..' 'src' 'Murmur.App' 'Murmur.App.csproj')) -match '^\d+\.\d+\.\d+$' }
 Check 'publisher CN accepted' { Test-PublisherName 'CN=Murmur Local' }
-Check 'publisher with O accepted' { Test-PublisherName 'CN=Murmur, O=Ethan' }
+Check 'publisher with O accepted' { Test-PublisherName 'CN=Murmur, O=Example' }
 Check 'publisher without CN refused' { -not (Test-PublisherName 'Murmur Local') }
 Check 'publisher with quote refused' { -not (Test-PublisherName 'CN=Mur"mur') }
 

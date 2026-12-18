@@ -2,7 +2,7 @@
 
 This script answers one question before any app code gets written: does GenieX turn speech into text on the Snapdragon NPU, fast enough for dictation?
 
-It runs on the XPS 13 only. It checks three things that decide the result, notes a fourth, and times two:
+It runs on a Snapdragon X laptop only. It checks three things that decide the result, notes a fourth, and times two:
 
 | Check | Passes when |
 |---|---|

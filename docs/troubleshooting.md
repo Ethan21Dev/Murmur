@@ -35,7 +35,7 @@ Settings shows **Runs on:** once the model is loaded:
 - **CPU, not the NPU**: GenieX's log shows an NPU error or a CPU fallback. See the table above.
 - **not confirmed**: Murmur didn't find NPU lines in the log. Usually GenieX was started outside Murmur, so Murmur can't see its log. Stop it and let Murmur start it: `Stop-Process -Name geniex`, then tray > **Restart GenieX**.
 
-Murmur starts GenieX with its log at debug level, because GenieX prints the Hexagon lines only at that level (at info there were none). On the XPS 13 the debug log was about 54 KB after a start and a few dictations, and Murmur replaces it every time it starts GenieX. If `murmur.log` ever says "GenieX's log is 20 MB", GenieX is logging more than expected; you can start Murmur with a quieter GenieX log for that session:
+Murmur starts GenieX with its log at debug level, because GenieX prints the Hexagon lines only at that level (at info there were none). On the test laptop the debug log was about 54 KB after a start and a few dictations, and Murmur replaces it every time it starts GenieX. If `murmur.log` ever says "GenieX's log is 20 MB", GenieX is logging more than expected; you can start Murmur with a quieter GenieX log for that session:
 
 ```powershell
 $env:MURMUR_GENIEX_LOG = "info"

@@ -9,7 +9,7 @@ Milestone 5 makes Murmur say what's wrong and recover by itself where it can:
 - **Installer:** `tools\installer\Build-Msix.ps1` builds an ARM64 MSIX. Signing and installing it wait for your decision; see [tools/installer/README.md](../tools/installer/README.md).
 - **Guides:** [setup.md](setup.md), [model-download.md](model-download.md), [troubleshooting.md](troubleshooting.md).
 
-The code was written and unit tested in the cloud (301 tests, plus 19 installer script tests). Everything below runs on the XPS 13.
+The code was written and unit tested in the cloud (301 tests, plus 19 installer script tests). Everything below runs on the laptop.
 
 ## 1. Get the code
 

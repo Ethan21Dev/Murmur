@@ -2,7 +2,7 @@
 
 Checks three things that decide how fast Murmur can paste:
 
-- **Writing speed:** how many milliseconds GenieX takes for each token it writes. Ethan's first run (Dec 18) measured about 33 ms either way.
+- **Writing speed:** how many milliseconds GenieX takes for each token it writes. The first run on the test laptop (Dec 18) measured about 33 ms either way.
 - **Prompt reuse:** whether GenieX skips re-reading Murmur's instructions when the next request starts the same way. First run: only partly, and only with HOSTBUF=0.
 - **Audio:** how long GenieX takes to take in audio. The Windows voice says "Send the report to Sam." once (about 2 s) and four times in a row (about 8 s); each is sent asking for 1 token, so only the audio part is timed. Then the short clip is transcribed in full, to check the words still come out right without HOSTBUF.
 

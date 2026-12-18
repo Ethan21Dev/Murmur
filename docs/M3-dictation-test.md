@@ -2,7 +2,7 @@
 
 Milestone 3 makes Murmur dictate for real: hold the hotkey, speak, let go, and the text is pasted at the cursor. The microphone is recorded in memory, sent to GenieX on this laptop, and your clipboard is put back afterwards. Vocabulary, correction rules, cleanup and styles come in milestone 4, so for now Murmur types what the model hears.
 
-The code was written and unit tested in the cloud (126 tests). The microphone, GenieX and pasting can only be checked on the XPS 13.
+The code was written and unit tested in the cloud (126 tests). The microphone, GenieX and pasting can only be checked on the laptop.
 
 ## 1. Get the code
 
