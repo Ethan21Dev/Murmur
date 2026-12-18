@@ -35,7 +35,7 @@ v1 (confirmed Dec 17):
 - Record WAV, send to GenieX, insert text with clipboard restore.
 - Styles: plain and message only.
 - Custom vocabulary and whole-word correction rules (global).
-- Filler-word cleanup, on by default (confirmed Dec 17). Smart formatting (Ethan asked Dec 17): turns spoken lists into bullet or numbered lists, adds paragraph breaks, and tidies text layout while keeping the meaning. Done in the same model request; ASSUMED automatic with an off switch.
+- Filler-word cleanup, on by default (confirmed Dec 17). Self-corrections (Ethan asked Dec 18): when he starts a phrase and changes his mind mid-sentence, only what he meant is kept. Done in the same model request as filler cleanup and turned off by the same cleanup toggle. Smart formatting (Ethan asked Dec 17): turns spoken lists into bullet or numbered lists, adds paragraph breaks, and tidies text layout while keeping the meaning. Done in the same model request; ASSUMED automatic with an off switch.
 - GenieX client: health check, timeouts, optional auto-launch, NPU log check.
 
 Later (v1.1+), confirmed Dec 17:
@@ -53,6 +53,7 @@ Later (v1.1+), confirmed Dec 17:
 - [ ] Vocabulary/corrections: done when a custom term and a whole-word rule apply even with model cleanup off.
 - [ ] GenieX client: done when "GenieX isn't running", timeout and NPU load failure each show an actionable message and the app recovers.
 - [ ] Offline: done when a full dictation works with Wi-Fi off.
+- [ ] Cleanup: done when "um" and "uh" are removed, and a sentence like "Send it Tuesday, no, Wednesday" comes out as "Send it Wednesday"; with cleanup off, both come through as spoken.
 - [ ] Formatting: done when a spoken list of three items comes out as a bullet list.
 - [ ] Speed: done when a five-word sentence shows up in under 1 second after key release.
 
@@ -113,7 +114,7 @@ Unit tests for the text pipeline, vocabulary/corrections and GenieX client (mock
   - [x] Code written and tested in the cloud (Dec 18): audio conversion to 16 kHz mono WAV, silence check, splitting of long takes, GenieX client (loopback only, no proxy, timeouts), GenieX start and model warm-up at launch, dictation pipeline; in the app, WASAPI microphone capture (NAudio 3.3.0), paste with clipboard restore, microphone picker and GenieX status. 126 unit tests pass; the app builds for win-arm64.
   - [x] Laptop test guide: `docs/M3-dictation-test.md` (Dec 18).
   - [ ] Laptop check on the XPS 13: dictation into an editor, a browser and a terminal; clipboard restored; speed.
-- [ ] M4: Vocabulary, corrections, cleanup toggle, plain/message styles.
+- [ ] M4: Vocabulary, corrections, cleanup toggle (fillers and self-corrections), plain/message styles.
 - [ ] M5: Error handling, offline test, installer and guides. Also: warn and offer a GenieX restart when it runs without GGML_HEXAGON_HOSTBUF=0, and confirm NPU use from GenieX logs (moved from M3, Dec 18).
 
 ## 14. Risks and open questions
@@ -149,3 +150,4 @@ All v1 acceptance criteria pass on the XPS 13 with Wi-Fi off, the app reports th
 - Dec 18: M3 starts GenieX itself when "Start GenieX automatically" is on: `geniex serve --think=false` with GGML_HEXAGON_HOSTBUF=0, hidden, as the M1 gate did, then sends a half-second silent clip to load the model. GenieX keeps running after Murmur quits. Per-clip timeout is 20 s once the model is loaded and 120 s before.
 - Dec 18: Moved to M5 (scope moved, not dropped): the warning and restart offer when GenieX is already running without GGML_HEXAGON_HOSTBUF=0 (decision 4), and confirming NPU use from GenieX's logs. Both need GenieX's log output, which M5's error-handling work covers. M3 starts its own GenieX with the variable set.
 - Dec 18: NAudio 3.3.0 (current stable line) is used. It marks WasapiCapture obsolete in favour of a new recorder API; Murmur keeps WasapiCapture for now and can move later. Overlay errors now wrap and stay 6 s instead of 4 s so longer fixes can be read. Esc cancels only while recording, not while GenieX is working.
+- Dec 18: Added to M4 at Ethan's request ("Add it to M4"): self-corrections. When he starts a phrase and changes his mind mid-sentence, the text keeps only what he meant. Same model request as filler cleanup, under the same cleanup toggle; new Cleanup acceptance criterion in section 4. M3 still writes the words exactly as spoken.
