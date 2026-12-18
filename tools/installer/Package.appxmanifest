@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Murmur's MSIX manifest. Build-Msix.ps1 fills in {{VERSION}} and {{PUBLISHER}}
+  and copies it into the package as AppxManifest.xml.
+
+  - Full-trust desktop app for ARM64 (Snapdragon), Windows 10 2004 or later.
+  - File and registry write virtualization are off, so the installed Murmur
+    uses the same %LocalAppData%\Murmur and %AppData%\Murmur folders as a
+    source build, and GenieX, which Murmur starts, sees its own model files.
+    That needs the restricted capability unvirtualizedResources.
+  - "Start at sign-in" is the startup task MurmurStartup, off until the user
+    says yes in Murmur's first-run question or Settings.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap desktop desktop6 rescap">
+
+  <Identity Name="Murmur.Dictation" Publisher="{{PUBLISHER}}" Version="{{VERSION}}" ProcessorArchitecture="arm64" />
+
+  <Properties>
+    <DisplayName>Murmur</DisplayName>
+    <PublisherDisplayName>Murmur</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
+    <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="Murmur" Executable="Murmur.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Murmur"
+        Description="Local push-to-talk dictation on the NPU"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <desktop:Extension Category="windows.startupTask" Executable="Murmur.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="MurmurStartup" Enabled="false" DisplayName="Murmur" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="unvirtualizedResources" />
+    <DeviceCapability Name="microphone" />
+  </Capabilities>
+</Package>

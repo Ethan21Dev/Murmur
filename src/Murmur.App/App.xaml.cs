@@ -37,7 +37,8 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        bool background = e.Args.Any(a => string.Equals(a, "--background", StringComparison.OrdinalIgnoreCase));
+        bool background = e.Args.Any(a => string.Equals(a, "--background", StringComparison.OrdinalIgnoreCase))
+            || StartupRegistration.StartedAtSignIn();
 
         _instance = SingleInstance.TryClaim();
         if (_instance is null)
@@ -48,7 +49,8 @@ public partial class App : Application
         }
 
         DispatcherUnhandledException += OnUnhandledException;
-        Log.Write($"Murmur {typeof(App).Assembly.GetName().Version} starting{(background ? " (background)" : "")}");
+        Log.Write($"Murmur {typeof(App).Assembly.GetName().Version} starting{(background ? " (background)" : "")}" +
+            (StartupRegistration.IsPackaged ? ", installed from the MSIX" : ", run from source"));
 
         _store = new SettingsStore(SettingsStore.DefaultPath());
         var loaded = _store.Load();
@@ -83,10 +85,11 @@ public partial class App : Application
                     if (_supervisor.FallBack($"a take failed ({ex.Kind}: {ex.Detail ?? ex.Message})")) EnsureSpeech();
                 });
                 return true;
-            });
+            },
+            timedOut: () => Dispatcher.BeginInvoke(EnsureSpeech));
         pipeline.LogText = Environment.GetEnvironmentVariable("MURMUR_LOG_TEXT") == "1";
         if (pipeline.LogText) Log.Write("MURMUR_LOG_TEXT=1: the log will include what you dictate");
-        _dictation = new DictationCoordinator(pipeline, _overlay, _engine.NotifyRecordingEnded);
+        _dictation = new DictationCoordinator(pipeline, _overlay, _engine.NotifyRecordingEnded, CannotDictate);
         var warmSettings = _settings.Clone();
         _ = System.Threading.Tasks.Task.Run(() =>
         {
@@ -112,6 +115,8 @@ public partial class App : Application
         _tray = new TrayIcon();
         _tray.PauseChanged += SetPaused;
         _tray.SettingsRequested += ShowSettings;
+        _tray.RestartGenieXRequested += RestartGenieX;
+        _tray.OpenLogsRequested += OpenLogs;
         _tray.QuitRequested += Quit;
         UpdateTray();
 
@@ -121,6 +126,10 @@ public partial class App : Application
         else ApplyStartAtLogin();
 
         EnsureSpeech();
+        // Notices when GenieX closes, or when GenieX that wasn't running or wasn't found is there now.
+        _watch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        _watch.Tick += (_, _) => { if (_supervisor.NeedsCheck()) EnsureSpeech(); };
+        _watch.Start();
 
         if (!background)
             _tray.ShowNotice("Murmur is running", $"Hold {_engine.Hotkey.ToDisplayString()} to dictate. Murmur lives in the notification area.");
@@ -159,19 +168,59 @@ public partial class App : Application
 
     private GenieXClient NewClient() => new(_settings.ServerUrl, _settings.Model);
 
+    private DispatcherTimer? _watch;
+
+    /// <summary>
+    /// Asked when the hotkey is pressed: when GenieX has a problem, say so before the
+    /// user speaks, and check GenieX again in case it has been started since.
+    /// </summary>
+    private string? CannotDictate()
+    {
+        var state = _supervisor.State;
+        if (!state.IsProblem) return null;
+        EnsureSpeech();
+        return state.Message;
+    }
+
+    private void RestartGenieX()
+    {
+        Log.Write("Restart GenieX chosen from the tray");
+        _ = _supervisor.RestartAsync(_client, _settings.Clone(), _quit.Token);
+    }
+
+    private void OpenLogs()
+    {
+        try
+        {
+            System.IO.Directory.CreateDirectory(Log.Folder);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { ArgumentList = { Log.Folder } })?.Dispose();
+        }
+        catch (Exception ex) { Log.Write("Opening the logs folder failed: " + ex.Message); }
+    }
+
     /// <summary>Starts GenieX if needed and loads the model, in the background.</summary>
     private void EnsureSpeech() => _ = _supervisor.EnsureReadyAsync(_client, _settings.Clone(), _quit.Token);
 
-    private SpeechStatus _lastSpeech = SpeechStatus.Checking;
+    private SpeechState? _lastLogged;
+    private string? _lastProblem;
+    private ComputeKind _lastCompute = ComputeKind.Unknown;
 
     private void OnSpeechState(SpeechState state)
     {
-        Log.Write($"Speech engine: {state.Status}: {state.Message}");
+        // The 30-second recheck of a GenieX that isn't running goes Checking > NotRunning each time;
+        // log and notify only when something changed.
+        bool recheck = state.Status == SpeechStatus.Checking && _lastProblem is not null;
+        if (!recheck && state != _lastLogged)
+            Log.Write($"Speech engine: {state.Status}: {state.Message}" + (state.NpuText is null ? "" : $" (compute: {state.NpuText})"));
+        if (!recheck) _lastLogged = state;
         UpdateTray();
         _settingsWindow?.ShowSpeech(state);
-        bool problem = state.Status is SpeechStatus.NotRunning or SpeechStatus.NotFound or SpeechStatus.Failed;
-        if (problem && state.Status != _lastSpeech) _tray?.ShowNotice("Murmur can't dictate yet", state.Message);
-        _lastSpeech = state.Status;
+        if (state.IsProblem && state.Message != _lastProblem) _tray?.ShowNotice("Murmur can't dictate yet", state.Message);
+        if (state.IsReady && state.Compute == ComputeKind.Cpu && _lastCompute != ComputeKind.Cpu)
+            _tray?.ShowNotice("Murmur is on the CPU", state.Message);
+        if (state.IsProblem) _lastProblem = state.Message;
+        else if (!recheck) _lastProblem = null;
+        if (state.IsReady) _lastCompute = state.Compute;
     }
 
     private void ShowSettings()
@@ -226,9 +275,16 @@ public partial class App : Application
         ApplyStartAtLogin();
     }
 
-    private void ApplyStartAtLogin()
+    private async void ApplyStartAtLogin()
     {
-        try { StartupRegistration.Set(_settings.StartAtLogin); }
+        try
+        {
+            if (await StartupRegistration.SetAsync(_settings.StartAtLogin) is { } problem)
+            {
+                Log.Write("Start at login: " + problem);
+                _tray?.ShowNotice("Murmur can't start at sign-in", problem);
+            }
+        }
         catch (Exception ex) { Log.Write("Start-at-login update failed: " + ex.Message); }
     }
 
@@ -253,6 +309,7 @@ public partial class App : Application
     {
         Log.Write("Quitting");
         _quit.Cancel();
+        _watch?.Stop();
         _hook?.Dispose();
         _tray?.Dispose();
         _instance?.Dispose();

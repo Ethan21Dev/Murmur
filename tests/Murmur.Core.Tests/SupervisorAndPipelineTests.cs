@@ -49,6 +49,7 @@ internal sealed class FakeLauncher(string? found) : IGenieXLauncher
 internal sealed class FakeStarted : IStartedServer
 {
     public bool HasExited { get; set; }
+    public string? LogPath { get; set; } = "geniex.log";
     public bool Stopped { get; private set; }
     public void Stop() { Stopped = true; HasExited = true; }
 }
@@ -239,6 +240,14 @@ public sealed class SupervisorTests
         Assert.Null(GeniexLocator.Find("/x/geniex.exe", p => p == local, Env));
         Assert.Null(GeniexLocator.Find(null, _ => false, Env));
     }
+
+    [Fact]
+    public void Locator_finds_the_geniex_cli_install_folder()
+    {
+        string? Env(string k) => k == "LOCALAPPDATA" ? "/local" : null;
+        var cli = Path.Combine("/local", "GenieX CLI", "geniex.exe");
+        Assert.Equal(cli, GeniexLocator.Find(null, p => p == cli, Env));
+    }
 }
 
 public sealed class PipelineTests
@@ -336,7 +345,7 @@ public sealed class PipelineTests
             serverFailed: _ => asked = true);
         var ex = await Assert.ThrowsAsync<DictationException>(() => p.FinishAsync(default));
         Assert.False(asked);
-        Assert.Equal("GenieX took too long", ex.Message);
+        Assert.Equal("GenieX took too long. Try again; if it keeps happening, choose Restart GenieX in the tray menu", ex.Message);
     }
 
     [Fact]
@@ -345,7 +354,8 @@ public sealed class PipelineTests
         var (p, s, _) = New(Speech(1), missing: () => false);
         s.Throw = new GenieXException(GenieXError.NotRunning, "GenieX isn't running. Start it, or let Murmur start it in Settings");
         var ex = await Assert.ThrowsAsync<DictationException>(() => p.FinishAsync(default));
-        Assert.Equal("GenieX isn't running. Start it, or let Murmur start it in Settings", ex.Message);
+        Assert.Equal(SpeechMessages.NotRunning.TrimEnd('.'), ex.Message);
+        Assert.Contains("Start GenieX automatically", ex.Message);
     }
 
     [Fact]
@@ -368,7 +378,7 @@ public sealed class PipelineTests
         await c.HandleAsync(Hotkeys.HotkeyAction.Start);
         await c.HandleAsync(Hotkeys.HotkeyAction.Stop);
         Assert.Equal(OverlayState.Error, overlay.Current.State);
-        Assert.Equal("GenieX didn't answer within 20 seconds", overlay.Current.Text);
+        Assert.StartsWith("GenieX didn't answer within 20 seconds. Try again", overlay.Current.Text);
         Assert.True(reset);
     }
 }

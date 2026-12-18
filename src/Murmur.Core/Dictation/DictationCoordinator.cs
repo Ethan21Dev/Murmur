@@ -32,12 +32,19 @@ public sealed class DictationCoordinator
     private readonly IDictationPipeline _pipeline;
     private readonly OverlayController _overlay;
     private readonly Action _recordingEnded;
+    private readonly Func<string?>? _cannotStart;
     private CancellationTokenSource? _cts;
     private Task _current = Task.CompletedTask;
 
     /// <param name="recordingEnded">Called when a take ends on its own (error), so the hotkey engine can reset.</param>
-    public DictationCoordinator(IDictationPipeline pipeline, OverlayController overlay, Action recordingEnded)
+    /// <param name="cannotStart">
+    /// Asked before recording; a message means dictation can't work right now (GenieX isn't running,
+    /// for example), so the overlay shows it at once instead of after the user has spoken.
+    /// </param>
+    public DictationCoordinator(IDictationPipeline pipeline, OverlayController overlay, Action recordingEnded,
+        Func<string?>? cannotStart = null)
     {
+        _cannotStart = cannotStart;
         _pipeline = pipeline;
         _overlay = overlay;
         _recordingEnded = recordingEnded;
@@ -59,6 +66,12 @@ public sealed class DictationCoordinator
     private async Task StartAsync()
     {
         if (IsBusy) return;
+        if (_cannotStart?.Invoke() is { Length: > 0 } why)
+        {
+            _overlay.ShowError(why);
+            _recordingEnded();
+            return;
+        }
         IsBusy = true;
         _cts = new CancellationTokenSource();
         _overlay.ShowRecording();
