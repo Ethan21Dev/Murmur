@@ -7,6 +7,9 @@ Local push-to-talk voice dictation for Windows on Snapdragon. Hold a hotkey, spe
 - Milestone 2, shell test on the laptop: [docs/M2-shell-test.md](docs/M2-shell-test.md)
 - Milestone 3, dictation test on the laptop: [docs/M3-dictation-test.md](docs/M3-dictation-test.md)
 - Milestone 4, text test on the laptop: [docs/M4-text-test.md](docs/M4-text-test.md)
+- Milestone 5, errors, NPU check and offline test: [docs/M5-test.md](docs/M5-test.md)
+- Setup: [docs/setup.md](docs/setup.md), model download: [docs/model-download.md](docs/model-download.md), troubleshooting: [docs/troubleshooting.md](docs/troubleshooting.md)
+- Installer (ARM64 MSIX): [tools/installer/README.md](tools/installer/README.md)
 
 ## Build and run
 
@@ -23,3 +26,5 @@ dotnet run --project src\Murmur.App
 - `src/Murmur.App`: the WPF app (tray, keyboard hook, overlay, settings window, microphone capture, paste), built for win-arm64.
 - `tests/Murmur.Core.Tests`: xUnit tests for the core library.
 - `tools/npu-gate`: the milestone 1 NPU gate script.
+- `tools/speed-test`: measures GenieX's speed with and without the HOSTBUF workaround.
+- `tools/installer`: builds the ARM64 MSIX installer.

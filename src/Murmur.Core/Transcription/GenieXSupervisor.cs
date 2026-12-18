@@ -403,6 +403,9 @@ public static class GeniexLocator
         {
             yield return Path.Combine(local, "Programs", "GenieX", "geniex.exe");
             yield return Path.Combine(local, "GenieX", "geniex.exe");
+            // Where the GenieX v0.13.0 installer put it on the XPS 13 (Dec 18).
+            yield return Path.Combine(local, "GenieX CLI", "geniex.exe");
+            yield return Path.Combine(local, "Programs", "GenieX CLI", "geniex.exe");
         }
         if (env("ProgramFiles") is { Length: > 0 } pf) yield return Path.Combine(pf, "GenieX", "geniex.exe");
         if (env("USERPROFILE") is { Length: > 0 } home) yield return Path.Combine(home, ".geniex", "bin", "geniex.exe");

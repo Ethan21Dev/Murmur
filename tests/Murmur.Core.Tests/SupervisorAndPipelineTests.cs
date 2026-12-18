@@ -240,6 +240,14 @@ public sealed class SupervisorTests
         Assert.Null(GeniexLocator.Find("/x/geniex.exe", p => p == local, Env));
         Assert.Null(GeniexLocator.Find(null, _ => false, Env));
     }
+
+    [Fact]
+    public void Locator_finds_the_geniex_cli_install_folder()
+    {
+        string? Env(string k) => k == "LOCALAPPDATA" ? "/local" : null;
+        var cli = Path.Combine("/local", "GenieX CLI", "geniex.exe");
+        Assert.Equal(cli, GeniexLocator.Find(null, p => p == cli, Env));
+    }
 }
 
 public sealed class PipelineTests

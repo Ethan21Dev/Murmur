@@ -201,18 +201,25 @@ public partial class App : Application
     /// <summary>Starts GenieX if needed and loads the model, in the background.</summary>
     private void EnsureSpeech() => _ = _supervisor.EnsureReadyAsync(_client, _settings.Clone(), _quit.Token);
 
-    private SpeechStatus _lastSpeech = SpeechStatus.Checking;
+    private SpeechState? _lastLogged;
+    private string? _lastProblem;
     private ComputeKind _lastCompute = ComputeKind.Unknown;
 
     private void OnSpeechState(SpeechState state)
     {
-        Log.Write($"Speech engine: {state.Status}: {state.Message}" + (state.NpuText is null ? "" : $" (compute: {state.NpuText})"));
+        // The 30-second recheck of a GenieX that isn't running goes Checking > NotRunning each time;
+        // log and notify only when something changed.
+        bool recheck = state.Status == SpeechStatus.Checking && _lastProblem is not null;
+        if (!recheck && state != _lastLogged)
+            Log.Write($"Speech engine: {state.Status}: {state.Message}" + (state.NpuText is null ? "" : $" (compute: {state.NpuText})"));
+        if (!recheck) _lastLogged = state;
         UpdateTray();
         _settingsWindow?.ShowSpeech(state);
-        if (state.IsProblem && state.Status != _lastSpeech) _tray?.ShowNotice("Murmur can't dictate yet", state.Message);
+        if (state.IsProblem && state.Message != _lastProblem) _tray?.ShowNotice("Murmur can't dictate yet", state.Message);
         if (state.IsReady && state.Compute == ComputeKind.Cpu && _lastCompute != ComputeKind.Cpu)
             _tray?.ShowNotice("Murmur is on the CPU", state.Message);
-        _lastSpeech = state.Status;
+        if (state.IsProblem) _lastProblem = state.Message;
+        else if (!recheck) _lastProblem = null;
         if (state.IsReady) _lastCompute = state.Compute;
     }
 

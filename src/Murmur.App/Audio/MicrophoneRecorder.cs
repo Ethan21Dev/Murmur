@@ -27,7 +27,7 @@ internal sealed class MicrophoneRecorder : IAudioRecorder
 {
     private const int E_ACCESSDENIED = unchecked((int)0x80070005);
     private const string Blocked =
-        "Windows is blocking the microphone. Turn on Settings > Privacy & security > Microphone > Let desktop apps access your microphone";
+        "Windows is blocking the microphone. In Settings > Privacy & security > Microphone, turn on Murmur, or Let desktop apps access your microphone";
 
     /// <summary>One open microphone and what it has recorded. Late audio after the take ends is dropped.</summary>
     private sealed class Take(WasapiCapture capture, WaveFormat format, IProgress<double> level)
