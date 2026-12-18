@@ -102,6 +102,17 @@ public sealed class SettingsStore
         }
         s.ServerUrl = s.ServerUrl.TrimEnd('/');
 
+        if (string.IsNullOrWhiteSpace(s.GeniexPath)) s.GeniexPath = null;
+        else
+        {
+            s.GeniexPath = s.GeniexPath.Trim().Trim('"');
+            if (!s.GeniexPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                repairs.Add($"GenieX location \"{s.GeniexPath}\" is not an .exe file; Murmur will look for geniex.exe itself.");
+                s.GeniexPath = null;
+            }
+        }
+
         s.Vocabulary ??= [];
         s.Corrections ??= [];
         s.Vocabulary = [.. s.Vocabulary.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)];
