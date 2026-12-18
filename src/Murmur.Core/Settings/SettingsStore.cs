@@ -87,6 +87,7 @@ public sealed class SettingsStore
 
         if (!Enum.IsDefined(s.HotkeyMode)) { s.HotkeyMode = HotkeyMode.Hold; repairs.Add("Hotkey mode reset to hold."); }
         if (!Enum.IsDefined(s.Style)) { s.Style = DictationStyle.Plain; repairs.Add("Style reset to plain."); }
+        if (!Enum.IsDefined(s.ListStyle)) { s.ListStyle = ListStyle.Numbered; repairs.Add("List style reset to numbered."); }
 
         if (string.IsNullOrWhiteSpace(s.Model))
         {

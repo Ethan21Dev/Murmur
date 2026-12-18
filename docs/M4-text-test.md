@@ -3,7 +3,7 @@
 Milestone 4 shapes the text before it's pasted:
 
 - **Cleanup** (on by default) leaves out "um", "uh" and the like. When you correct yourself mid-sentence, it keeps only what you meant.
-- **Formatting** (on by default) turns three or more spoken items into a list.
+- **Formatting** (on by default) turns three or more spoken items into a list. Lists are numbered by default; the **Lists** box on the Text tab switches to bullets.
 - If the model misses a self-correction or a list, Murmur fixes it after the model. It catches common correction words ("no", "I mean", "sorry", "actually", "wait", "scratch that") and lists that follow words like "need", "buy", "bring", "pack" or "are". These fixes only run when their switch is on.
 - **Vocabulary** tells the model your words and names. Murmur also fixes how odd ones like GenieX or iPhone are spaced and capitalized.
 - **Correction rules** swap whole words for what you want typed. They work even with cleanup off.
@@ -44,7 +44,8 @@ Cleanup (Text tab: "Remove filler words..." ticked)
 - [ ] Say "What is the weather today". It is typed, not answered.
 
 Formatting ("Format lists and paragraphs" ticked)
-- [ ] Say "I need to buy eggs, milk and bread." It comes out as a list with one item per line.
+- [ ] Say "I need to buy eggs, milk and bread." It comes out as a numbered list with one item per line.
+- [ ] Set **Lists** to Bulleted, save, and say it again. The items start with "- ".
 - [ ] Say "I need eggs and milk." Two items stay in one sentence.
 
 Vocabulary and rules

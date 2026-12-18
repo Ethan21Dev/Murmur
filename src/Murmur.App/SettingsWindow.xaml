@@ -79,6 +79,13 @@
         <TextBlock Style="{StaticResource Hint}" Margin="20,0,0,4" Text="Drops um, uh and the like. &quot;Send it Tuesday, no, Wednesday&quot; becomes &quot;Send it Wednesday.&quot;" />
         <CheckBox x:Name="FormattingBox" Content="Format lists and paragraphs" />
         <TextBlock Style="{StaticResource Hint}" Margin="20,0,0,4" Text="Three or more spoken items become a list, one per line. Turn this off if you dictate into a terminal, where a line break can run a command." />
+        <DockPanel Margin="20,0,0,4">
+            <TextBlock Text="Lists" VerticalAlignment="Center" Width="40" />
+            <ComboBox x:Name="ListStyleBox" Width="160" HorizontalAlignment="Left">
+                <ComboBoxItem Content="Numbered (1. 2. 3.)" Tag="Numbered" />
+                <ComboBoxItem Content="Bulleted (- )" Tag="Bulleted" />
+            </ComboBox>
+        </DockPanel>
 
         <TextBlock Style="{StaticResource Heading}" Text="Vocabulary" />
         <TextBox x:Name="VocabularyBox" AcceptsReturn="True" TextWrapping="NoWrap" Height="90"

@@ -129,7 +129,11 @@ public sealed class GenieXDictationPipeline : IDictationPipeline
         var text = raw;
         int corrections = 0, lists = 0;
         if (settings.CleanupEnabled) text = SpokenCleanup.ApplySelfCorrections(text, out corrections);
-        if (settings.FormattingEnabled) text = SpokenCleanup.MakeLists(text, out lists);
+        if (settings.FormattingEnabled)
+        {
+            text = SpokenCleanup.MakeLists(text, out lists);
+            text = SpokenCleanup.SetListStyle(text, settings.ListStyle);
+        }
         text = TextRules.For(settings).Apply(text);
         long rulesMs = sw.ElapsedMilliseconds - stopMs - modelMs;
         if (text.Length == 0)

@@ -25,6 +25,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.False(r.Settings.StartAtLoginAsked);
         Assert.True(r.Settings.CleanupEnabled);
         Assert.True(r.Settings.FormattingEnabled);
+        Assert.Equal(ListStyle.Numbered, r.Settings.ListStyle);
         Assert.Equal(MurmurSettings.DefaultModel, r.Settings.Model);
         Assert.Equal("http://127.0.0.1:18181", r.Settings.ServerUrl);
     }
@@ -177,9 +178,10 @@ public sealed class SettingsStoreTests : IDisposable
     [Fact]
     public void Clone_copies_the_text_settings()
     {
-        var s = new MurmurSettings { FormattingEnabled = false, Vocabulary = ["GenieX"], Corrections = [new("a", "b")] };
+        var s = new MurmurSettings { FormattingEnabled = false, ListStyle = ListStyle.Bulleted, Vocabulary = ["GenieX"], Corrections = [new("a", "b")] };
         var c = s.Clone();
         Assert.False(c.FormattingEnabled);
+        Assert.Equal(ListStyle.Bulleted, c.ListStyle);
         c.Vocabulary.Add("x");
         Assert.Single(s.Vocabulary);
         Assert.Equal(s.Corrections, c.Corrections);

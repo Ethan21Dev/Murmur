@@ -48,6 +48,8 @@ public partial class SettingsWindow : Window
             if ((string)item.Tag == _draft.Style.ToString()) StyleBox.SelectedItem = item;
         CleanupBox.IsChecked = _draft.CleanupEnabled;
         FormattingBox.IsChecked = _draft.FormattingEnabled;
+        foreach (ComboBoxItem item in ListStyleBox.Items)
+            if ((string)item.Tag == _draft.ListStyle.ToString()) ListStyleBox.SelectedItem = item;
         VocabularyBox.Text = string.Join(Environment.NewLine, _draft.Vocabulary);
         CorrectionsBox.Text = CorrectionRules.Format(_draft.Corrections);
         StartAtLoginBox.IsChecked = _draft.StartAtLogin;
@@ -187,6 +189,8 @@ public partial class SettingsWindow : Window
             _draft.Style = style;
         _draft.CleanupEnabled = CleanupBox.IsChecked == true;
         _draft.FormattingEnabled = FormattingBox.IsChecked == true;
+        if (ListStyleBox.SelectedItem is ComboBoxItem { Tag: string listTag } && Enum.TryParse<ListStyle>(listTag, out var listStyle))
+            _draft.ListStyle = listStyle;
         _draft.Vocabulary = CorrectionRules.ParseVocabulary(VocabularyBox.Text);
         _draft.Corrections = corrections;
         _draft.StartAtLogin = StartAtLoginBox.IsChecked == true;

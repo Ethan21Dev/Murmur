@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Murmur.Core.Settings;
 
 namespace Murmur.Core.Text;
 
@@ -43,6 +44,16 @@ public static partial class SpokenCleanup
     {
         "need", "needs", "buy", "get", "grab", "bring", "pack", "add", "order", "include", "includes", "including",
         "are", "were", "want", "pick", "up", "remember", "list", "following", "these", "items", "things", "bought",
+        "is", "of",
+    };
+
+    // Words that are never a list item on their own, so "I need to pick up my son and go" stays a sentence.
+    private static readonly HashSet<string> NotAnItem = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "a", "an", "the", "my", "your", "his", "her", "our", "their", "its", "to", "for", "from", "with", "at", "in",
+        "on", "by", "some", "more", "then", "too", "also", "them", "him", "me", "us", "these", "those", "home", "there",
+        "here", "now", "later", "soon", "down", "out", "back", "off", "all", "both", "just", "really", "very", "go",
+        "do", "be", "is", "was", "and", "or", "but", "so", "not", "please", "thanks", "okay", "ok", "yes", "yeah",
     };
 
     /// <summary>
@@ -186,24 +197,60 @@ public static partial class SpokenCleanup
         if (body.EndsWith('?')) return null;
         int colon = body.IndexOf(':');
         string lead, items;
+        List<string> parts;
         if (colon > 0)
         {
             lead = body[..colon].Trim();
             items = body[(colon + 1)..].Trim();
+            parts = CommaItems(items, needAnd: false) ?? [];
+        }
+        else if (body.Contains(','))
+        {
+            if (!FindLead(body, out lead, out items)) return null;
+            parts = CommaItems(items, needAnd: true) ?? [];
         }
         else
         {
-            int comma = body.IndexOf(',');
-            if (comma < 0) return null;
-            var firstPart = Words(body[..comma]);
-            int leadEnd = -1;
-            for (int i = firstPart.Count - 2; i >= 0; i--)
-                if (ListLeads.Contains(Bare(firstPart[i]))) { leadEnd = i; break; }
-            if (leadEnd < 0) return null;
-            lead = string.Join(' ', firstPart.Take(leadEnd + 1));
-            items = string.Join(' ', firstPart.Skip(leadEnd + 1)) + body[comma..];
+            // No commas, as speech models often write it: "I need to buy eggs milk and bread".
+            parts = BareItems(body, out lead) ?? [];
+        }
+        if (parts.Count < 3 || parts.Any(p => Words(p).Count > 5)) return null;
+
+        // "I need to email Sam, call the bank and book flights": the "to" belongs to the lead.
+        if (parts[0].StartsWith("to ", StringComparison.OrdinalIgnoreCase) && !parts.Skip(1).Any(p => p.StartsWith("to ", StringComparison.OrdinalIgnoreCase)))
+        {
+            lead = (lead + " " + parts[0][..2]).Trim();
+            parts[0] = parts[0][3..].Trim();
         }
 
+        var sb = new StringBuilder(lead.Length == 0 ? "" : lead + ":");
+        foreach (var p in parts) sb.Append(sb.Length == 0 ? "" : "\n").Append("- ").Append(p);
+        return sb.ToString();
+    }
+
+    // The lead ends at a list word before one of the first two commas: "For the trip, pack a tent, a stove and a bag".
+    private static bool FindLead(string body, out string lead, out string items)
+    {
+        lead = items = "";
+        int comma = -1;
+        for (int n = 0; n < 2; n++)
+        {
+            comma = body.IndexOf(',', comma + 1);
+            if (comma < 0) return false;
+            var before = Words(body[..comma]);
+            for (int i = before.Count - 2; i >= 0; i--)
+            {
+                if (!ListLeads.Contains(Bare(before[i])) || before[i].EndsWith(',')) continue;
+                lead = string.Join(' ', before.Take(i + 1));
+                items = string.Join(' ', before.Skip(i + 1)) + body[comma..];
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<string>? CommaItems(string items, bool needAnd)
+    {
         var parts = items.Split(',').Select(p => p.Trim()).Where(p => p.Length > 0).ToList();
         if (parts.Count < 2) return null;
         var last = parts[^1];
@@ -213,13 +260,54 @@ public static partial class SpokenCleanup
             parts[^1] = last[..tail.Index].Trim();
             parts.Add(last[(tail.Index + tail.Length)..].Trim());
         }
+        bool hasAnd = tail.Success || LeadingAnd().IsMatch(last);
         parts = [.. parts.Select(p => LeadingAnd().Replace(p, "").Trim()).Where(p => p.Length > 0)];
-        if (parts.Count < 3 || parts.Any(p => Words(p).Count > 5)) return null;
-        if (!tail.Success && !LeadingAnd().IsMatch(items.Split(',')[^1].Trim())) return null; // needs "and"/"or" before the last item
+        if (needAnd && !hasAnd) return null; // "and"/"or" before the last item, or a colon
+        return parts;
+    }
 
-        var sb = new StringBuilder(lead.Length == 0 ? "" : lead + ":");
-        foreach (var p in parts) sb.Append(sb.Length == 0 ? "" : "\n").Append("- ").Append(p);
-        return sb.ToString();
+    // "lead w1 w2 ... and wN" with one plain word per item, at the end of the sentence.
+    private static List<string>? BareItems(string body, out string lead)
+    {
+        lead = "";
+        var words = Words(body);
+        int and = words.FindLastIndex(w => w.Equals("and", StringComparison.OrdinalIgnoreCase) || w.Equals("or", StringComparison.OrdinalIgnoreCase));
+        if (and < 0 || and != words.Count - 2) return null;
+        int leadEnd = -1;
+        for (int i = and - 3; i >= 0; i--)
+            if (ListLeads.Contains(Bare(words[i]))) { leadEnd = i; break; }
+        if (leadEnd < 0) return null;
+        var items = words.Skip(leadEnd + 1).Where((_, k) => leadEnd + 1 + k != and).Select(Bare).ToList();
+        if (items.Count is < 3 or > 8) return null;
+        if (items.Any(w => w.Length < 2 || !w.All(char.IsLetter) || NotAnItem.Contains(w) || Weekdays.Contains(w) || Months.Contains(w) || Pronouns.Contains(w) || ListLeads.Contains(w)))
+            return null;
+        lead = string.Join(' ', words.Take(leadEnd + 1));
+        return items;
+    }
+
+    /// <summary>
+    /// Lays out lists as the user chose: "1." numbers or "- " bullets. Only runs of two or more
+    /// list lines change, so a line that merely starts with a number is left alone.
+    /// </summary>
+    public static string SetListStyle(string text, ListStyle style)
+    {
+        if (string.IsNullOrEmpty(text) || !text.Contains('\n')) return text;
+        var lines = text.Split('\n');
+        for (int i = 0; i < lines.Length;)
+        {
+            int j = i;
+            while (j < lines.Length && ListLine().IsMatch(lines[j])) j++;
+            if (j - i >= 2)
+            {
+                for (int k = i; k < j; k++)
+                {
+                    var item = ListLine().Match(lines[k]).Groups["item"].Value;
+                    lines[k] = (style == ListStyle.Numbered ? $"{k - i + 1}. " : "- ") + item;
+                }
+            }
+            i = Math.Max(j, i + 1);
+        }
+        return string.Join('\n', lines);
     }
 
     private static int SentenceStart(string text, int index)
@@ -259,4 +347,7 @@ public static partial class SpokenCleanup
 
     [GeneratedRegex(@"^(and|or)\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex LeadingAnd();
+
+    [GeneratedRegex(@"^\s*(?:[-*\u2022]|\d{1,2}[.)])\s+(?<item>\S.*?)\s*$")]
+    private static partial Regex ListLine();
 }

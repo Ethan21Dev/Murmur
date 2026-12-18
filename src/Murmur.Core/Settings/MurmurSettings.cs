@@ -11,6 +11,14 @@ public enum DictationStyle
     Message,
 }
 
+public enum ListStyle
+{
+    /// <summary>"1. eggs", "2. milk".</summary>
+    Numbered,
+    /// <summary>"- eggs", "- milk".</summary>
+    Bulleted,
+}
+
 /// <summary>
 /// Everything the user can change, saved as JSON in %AppData%\Murmur\settings.json.
 /// New fields must get a safe default so older files still load.
@@ -40,6 +48,10 @@ public sealed class MurmurSettings
 
     /// <summary>Spoken lists become bullet or numbered lists; long dictation gets paragraphs (in the model request).</summary>
     public bool FormattingEnabled { get; set; } = true;
+
+    /// <summary>How lists come out when formatting is on.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter<ListStyle>))]
+    public ListStyle ListStyle { get; set; } = ListStyle.Numbered;
 
     /// <summary>Start Murmur when you sign in to Windows, so the model stays warm.</summary>
     public bool StartAtLogin { get; set; } = true;
@@ -76,6 +88,7 @@ public sealed class MurmurSettings
         Style = Style,
         CleanupEnabled = CleanupEnabled,
         FormattingEnabled = FormattingEnabled,
+        ListStyle = ListStyle,
         StartAtLogin = StartAtLogin,
         StartAtLoginAsked = StartAtLoginAsked,
         LaunchGenieX = LaunchGenieX,
