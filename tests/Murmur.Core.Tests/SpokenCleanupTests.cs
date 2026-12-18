@@ -164,6 +164,15 @@ public sealed class FallbackPipelineTests
     }
 
     [Fact]
+    public async Task Ethans_pasted_shape_comes_out_as_he_wants()
+    {
+        // What Ethan got on Dec 18 (blank lines after the lead-in and between items), and what he asked for.
+        var model = "I need to buy:\r\n\r\n   \r\n\r\n1. eggs\r\n\r\n2. milk\r\n\r\n3. honey\r\n\r\n4. butter";
+        var (text, _) = await Run(model, new MurmurSettings());
+        Assert.Equal("I need to buy:\n\n1. eggs\n2. milk\n3. honey\n4. butter", text);
+    }
+
+    [Fact]
     public async Task Fallbacks_are_off_with_their_switches()
     {
         var heard = "Send it Tuesday, no, Wednesday. I need to buy eggs, milk and bread.";
