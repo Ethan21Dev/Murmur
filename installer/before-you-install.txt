@@ -1,0 +1,36 @@
+BEFORE YOU INSTALL MURMUR
+
+Murmur only works on one kind of computer
+------------------------------------------
+Murmur runs speech recognition on the laptop's NPU (its AI chip), so it needs:
+
+  - A Windows 11 laptop with a Snapdragon X Elite or X Plus chip
+    (Windows on ARM, Hexagon v73 NPU). GenieX also supports the newer
+    Snapdragon X2 Elite, but Murmur hasn't been tested on it.
+  - Qualcomm's GenieX runtime (free), with the latest Hexagon NPU driver.
+  - About 5 GB of free disk space for the speech model.
+
+It was built and tested on a Dell XPS 13 9345 (Snapdragon X Elite, 32 GB of
+memory) with GenieX 0.13.0. It won't run on Intel or AMD PCs, on Macs, or on
+other Arm chips.
+
+Installing is quick
+-------------------
+  - Murmur installs for your user account only. You don't need to be an
+    administrator, and nothing is changed for other users.
+  - Setup checks for GenieX. If it's missing, the next pages say how to get it.
+
+The speech model takes a while to download
+------------------------------------------
+The speech model (Google's Gemma 4 E2B, through GenieX) is about 4 GB. Setup
+offers to download it at the end, in a separate window that shows progress.
+On a slow connection this can take half an hour or more. You only download it
+once; after that Murmur works offline.
+
+The model is Google's Gemma model, downloaded by GenieX under Google's Gemma
+terms of use. Murmur doesn't include it.
+
+Private by design
+-----------------
+Everything you say stays on your laptop. Murmur talks only to GenieX on this
+computer, sends no telemetry, and never saves your audio.

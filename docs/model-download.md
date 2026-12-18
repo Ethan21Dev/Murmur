@@ -1,6 +1,8 @@
 # Downloading the speech model
 
-Murmur uses one model, `google/gemma-4-E2B-it-qat-q4_0-gguf` (Gemma 4 E2B, 4-bit). It's the smallest audio-capable model GenieX documents, and the M1 gate showed it transcribing on the XPS 13's NPU. The download needs the internet once; after that everything works offline.
+Murmur uses one model, `google/gemma-4-E2B-it-qat-q4_0-gguf` (Gemma 4 E2B, 4-bit). It's the smallest audio-capable model GenieX documents, and it transcribes on the Snapdragon X Elite's NPU. The download needs the internet once; after that everything works offline.
+
+The download is about 4 GB (GenieX's documentation gives about 4.0 GiB for the model and its audio part together), so it takes a while: on a typical home connection 10 to 30 minutes, and longer on a slow one. Murmur's installer offers to start it for you at the end of setup. The model is Google's, downloaded by GenieX under Google's Gemma terms of use.
 
 ## Download
 

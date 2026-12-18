@@ -1,5 +1,7 @@
 # Murmur installer (ARM64 MSIX)
 
+Most people should use the Setup.exe installer in [installer/](../../installer), which needs no certificate. This MSIX is for people who build and sign Murmur themselves.
+
 `Build-Msix.ps1` builds `artifacts\installer\Murmur-<version>-arm64.msix` on the laptop. The package holds Murmur and its own copy of .NET, so the laptop doesn't need a .NET runtime to run it. GenieX and the speech model stay separate; see [docs/setup.md](../../docs/setup.md).
 
 The script never publishes anything, never installs Murmur and never changes which certificates Windows trusts. It prints those steps for you to run if you choose to.
@@ -15,7 +17,7 @@ The script never publishes anything, never installs Murmur and never changes whi
 Needs the .NET 10 SDK, and `makeappx.exe` from the Windows SDK. Without the Windows SDK, add `-FetchBuildTools`: the script downloads Microsoft's `Microsoft.Windows.SDK.BuildTools` package (version 10.0.28000.3231, checked by SHA-256) from nuget.org into `tools\installer\.buildtools`. Nothing is installed on Windows, and git ignores that folder.
 
 ```powershell
-cd C:\Users\EthanA\murmur
+cd $HOME\murmur
 pwsh -File tools\installer\Build-Msix.ps1 -FetchBuildTools
 ```
 
@@ -30,9 +32,9 @@ There are two ways to install it on your own laptop. Both change something on Wi
    ```powershell
    pwsh -File tools\installer\Build-Msix.ps1 -FetchBuildTools -Sign -NewCertificate
    # Admin PowerShell, once:
-   Import-Certificate -FilePath C:\Users\EthanA\murmur\artifacts\installer\Murmur-signing.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+   Import-Certificate -FilePath $HOME\murmur\artifacts\installer\Murmur-signing.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
    # Install:
-   Add-AppxPackage -Path C:\Users\EthanA\murmur\artifacts\installer\Murmur-0.5.0.0-arm64.msix
+   Add-AppxPackage -Path $HOME\murmur\artifacts\installer\Murmur-0.5.0.0-arm64.msix
    ```
 
    Later builds sign with the same certificate (drop `-NewCertificate`), and `Add-AppxPackage` updates Murmur in place.

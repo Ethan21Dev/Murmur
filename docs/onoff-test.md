@@ -11,7 +11,7 @@ Murmur 0.6.0 adds **Dictation on** to the tray menu, so you can free the NPU and
 ## 1. Get the code
 
 ```powershell
-cd C:\Users\EthanA\murmur
+cd $HOME\murmur
 Stop-Process -Name Murmur, geniex -ErrorAction SilentlyContinue
 git checkout claude/murmur-m1-9lv8il
 git pull
