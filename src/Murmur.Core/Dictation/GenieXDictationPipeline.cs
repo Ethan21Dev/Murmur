@@ -68,6 +68,12 @@ public sealed class GenieXDictationPipeline : IDictationPipeline
         _serverMissing = serverMissing;
     }
 
+    /// <summary>
+    /// Also log the model's text and the final text, to see which step changed what. Off unless the
+    /// user turns it on (MURMUR_LOG_TEXT=1), because the log is otherwise free of anything they said.
+    /// </summary>
+    public bool LogText { get; set; }
+
     /// <summary>Per clip, once the model is loaded.</summary>
     public TimeSpan WarmTimeout { get; set; } = TimeSpan.FromSeconds(20);
 
@@ -119,7 +125,12 @@ public sealed class GenieXDictationPipeline : IDictationPipeline
         }
         long modelMs = sw.ElapsedMilliseconds - stopMs;
 
-        var text = TextRules.For(settings).Apply(TranscriptRequest.Join(parts));
+        var raw = TranscriptRequest.Join(parts);
+        var text = raw;
+        int corrections = 0, lists = 0;
+        if (settings.CleanupEnabled) text = SpokenCleanup.ApplySelfCorrections(text, out corrections);
+        if (settings.FormattingEnabled) text = SpokenCleanup.MakeLists(text, out lists);
+        text = TextRules.For(settings).Apply(text);
         long rulesMs = sw.ElapsedMilliseconds - stopMs - modelMs;
         if (text.Length == 0)
         {
@@ -129,14 +140,22 @@ public sealed class GenieXDictationPipeline : IDictationPipeline
 
         var outcome = await _inserter.InsertAsync(text, ct).ConfigureAwait(true);
         long pasteMs = sw.ElapsedMilliseconds - stopMs - modelMs - rulesMs;
-        // Timings and sizes only; the dictated text is never logged.
+        // Timings and sizes only; the dictated text is logged only when LogText is on.
         string tokens = promptTokens is null && outputTokens is null ? "" : $", tokens in {promptTokens?.ToString() ?? "?"} out {outputTokens?.ToString() ?? "?"}";
         _log($"Take {seconds:0.0} s, {parts.Count} clip(s), {text.Length} chars, {outcome}: " +
              $"stop {stopMs} ms, model {modelMs} ms, rules {rulesMs} ms, paste {pasteMs} ms, release to text {sw.ElapsedMilliseconds} ms " +
              $"(cleanup {(settings.CleanupEnabled ? "on" : "off")}, formatting {(settings.FormattingEnabled ? "on" : "off")}, " +
-             $"style {settings.Style}, prompt {prompt.System.Length} chars{tokens})");
+             $"style {settings.Style}, prompt {prompt.System.Length} chars{tokens}; " +
+             $"model gave {LineCount(raw)} line(s), Murmur fixed {corrections} self-correction(s) and made {lists} list(s))");
+        if (LogText)
+        {
+            _log("Model text: " + raw.ReplaceLineEndings(" | "));
+            _log("Final text: " + text.ReplaceLineEndings(" | "));
+        }
         return outcome == InsertOutcome.Pasted
             ? new DictationResult(text)
             : new DictationResult(text, "Copied. Press Ctrl+V to paste");
     }
+
+    private static int LineCount(string s) => s.Length == 0 ? 0 : s.Count(c => c == '\n') + 1;
 }
