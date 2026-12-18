@@ -36,6 +36,19 @@ dotnet run --project src\Murmur.App
 
 The setting lasts until you close that PowerShell window. Without it, the log never contains your words.
 
+### Speed retest (0.4.4)
+
+0.4.4 starts GenieX without GGML_HEXAGON_HOSTBUF. A GenieX that's already running keeps the way it was started, so stop it once before starting Murmur:
+
+```powershell
+Stop-Process -Name geniex -ErrorAction SilentlyContinue
+dotnet run --project src\Murmur.App
+```
+
+The log should then show "Started GenieX ... without GGML_HEXAGON_HOSTBUF". If it says "Restarting it with GGML_HEXAGON_HOSTBUF=0", GenieX had a problem without the setting and Murmur went back to it; the line says why.
+
+Say "Send the report to Sam." three times with cleanup on and three times with it off (Settings > Text), then paste the last 40 lines of the log.
+
 ## 2. Checklist
 
 Cleanup (Text tab: "Remove filler words..." ticked)

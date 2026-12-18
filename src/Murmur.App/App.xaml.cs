@@ -59,7 +59,7 @@ public partial class App : Application
         _engine = new HotkeyEngine(_settings.GetHotkey(), _settings.HotkeyMode);
         _overlay = new OverlayController();
         _ = new OverlayWindow(_overlay); // shows itself when the overlay has something to say
-        _supervisor = new GenieXSupervisor(new GenieXLauncher());
+        _supervisor = new GenieXSupervisor(new GenieXLauncher(), log: Log.Write);
         _supervisor.StateChanged += state => Dispatcher.BeginInvoke(() => OnSpeechState(state));
         _client = NewClient();
         var pipeline = new GenieXDictationPipeline(
@@ -74,7 +74,16 @@ public partial class App : Application
                 Dispatcher.BeginInvoke(EnsureSpeech);
                 return true;
             },
-            settings: () => _settings);
+            settings: () => _settings,
+            serverFailed: ex =>
+            {
+                if (!_settings.LaunchGenieX || !_supervisor.CanFallBack) return false;
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (_supervisor.FallBack($"a take failed ({ex.Kind}: {ex.Detail ?? ex.Message})")) EnsureSpeech();
+                });
+                return true;
+            });
         pipeline.LogText = Environment.GetEnvironmentVariable("MURMUR_LOG_TEXT") == "1";
         if (pipeline.LogText) Log.Write("MURMUR_LOG_TEXT=1: the log will include what you dictate");
         _dictation = new DictationCoordinator(pipeline, _overlay, _engine.NotifyRecordingEnded);

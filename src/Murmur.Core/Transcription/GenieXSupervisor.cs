@@ -35,26 +35,71 @@ public interface IGenieXLauncher
     /// <summary>Full path to geniex.exe, or null when it can't be found.</summary>
     string? Find(string? configuredPath);
 
-    /// <summary>Starts `geniex serve` in the background with GGML_HEXAGON_HOSTBUF=0.</summary>
-    void Launch(string exePath);
+    /// <summary>
+    /// Starts `geniex serve` in the background. With <paramref name="hostBufWorkaround"/> it sets
+    /// GGML_HEXAGON_HOSTBUF=0, the older workaround that reads audio about a third slower.
+    /// </summary>
+    IStartedServer Launch(string exePath, bool hostBufWorkaround);
+}
+
+/// <summary>A GenieX server that Murmur started.</summary>
+public interface IStartedServer
+{
+    bool HasExited { get; }
+    void Stop();
 }
 
 /// <summary>
 /// Gets GenieX ready before the first dictation: starts the server when it
 /// isn't running (if allowed), then sends a short silent clip so the model is
 /// loaded on the NPU. A cold load took about 10 s in the M1 gate.
+/// Murmur starts GenieX without GGML_HEXAGON_HOSTBUF=0, which Ethan's Dec 18
+/// speed test showed reads audio about 35% faster with the same words. If a
+/// server started that way won't start, or fails a request, Murmur restarts it
+/// with HOSTBUF=0 for the rest of the session and says so in the log.
 /// </summary>
 public sealed class GenieXSupervisor
 {
     private readonly IGenieXLauncher _launcher;
     private readonly TimeProvider _time;
+    private readonly Action<string> _log;
     private readonly object _gate = new();
     private Task _running = Task.CompletedTask;
+    private IStartedServer? _started;
+    private bool _startedWithWorkaround;
 
-    public GenieXSupervisor(IGenieXLauncher launcher, TimeProvider? time = null)
+    public GenieXSupervisor(IGenieXLauncher launcher, TimeProvider? time = null, Action<string>? log = null)
     {
         _launcher = launcher;
         _time = time ?? TimeProvider.System;
+        _log = log ?? (_ => { });
+    }
+
+    /// <summary>True once Murmur has fallen back to GGML_HEXAGON_HOSTBUF=0 this session.</summary>
+    public bool UsesHostBufWorkaround { get; private set; }
+
+    /// <summary>
+    /// True when the server running now is one Murmur started without the
+    /// workaround, so a failure there can be retried with HOSTBUF=0.
+    /// </summary>
+    public bool CanFallBack => _started is not null && !_startedWithWorkaround && !UsesHostBufWorkaround;
+
+    /// <summary>
+    /// After a request failed on a server Murmur started without the workaround:
+    /// stops it and switches to HOSTBUF=0 for the next start. Returns false when
+    /// there is nothing to fall back to. The caller then calls EnsureReadyAsync.
+    /// </summary>
+    public bool FallBack(string reason)
+    {
+        lock (_gate)
+        {
+            if (!CanFallBack) return false;
+            _log($"GenieX without GGML_HEXAGON_HOSTBUF: {reason}. Restarting it with GGML_HEXAGON_HOSTBUF=0 for this session.");
+            UsesHostBufWorkaround = true;
+            StopStarted();
+            Set(SpeechStatus.StartingServer, "Restarting GenieX");
+            return true;
+        }
     }
 
     public TimeSpan StartTimeout { get; set; } = TimeSpan.FromSeconds(120);
@@ -96,18 +141,32 @@ public sealed class GenieXSupervisor
                     return;
                 }
                 Set(SpeechStatus.StartingServer, "Starting GenieX");
-                _launcher.Launch(exe);
-                if (!await WaitUntilUpAsync(server, ct).ConfigureAwait(false))
+                if (!await LaunchAsync(server, exe, UsesHostBufWorkaround, ct).ConfigureAwait(false))
+                {
+                    if (!FallBack("it didn't start")) { Fail(); return; }
+                    if (!await LaunchAsync(server, exe, true, ct).ConfigureAwait(false)) { Fail(); return; }
+                }
+
+                void Fail() => Set(SpeechStatus.Failed, $"GenieX didn't start within {StartTimeout.TotalSeconds:0} seconds.");
+            }
+
+            Set(SpeechStatus.LoadingModel, "Loading the speech model");
+            try
+            {
+                await WarmUpAsync(server, settings, ct).ConfigureAwait(false);
+            }
+            catch (GenieXException ex) when (ex.Kind != GenieXError.Timeout && CanFallBack)
+            {
+                FallBack($"the model warm-up failed ({ex.Kind}: {ex.Detail ?? ex.Message})");
+                var exe = _launcher.Find(settings.GeniexPath);
+                if (exe is null || !await LaunchAsync(server, exe, true, ct).ConfigureAwait(false))
                 {
                     Set(SpeechStatus.Failed, $"GenieX didn't start within {StartTimeout.TotalSeconds:0} seconds.");
                     return;
                 }
+                Set(SpeechStatus.LoadingModel, "Loading the speech model");
+                await WarmUpAsync(server, settings, ct).ConfigureAwait(false);
             }
-
-            Set(SpeechStatus.LoadingModel, "Loading the speech model");
-            var silence = AudioConverter.ToWav(new float[AudioConverter.TargetRate / 2]);
-            // Same prompt as a real take, so the server can keep its opening ready.
-            await server.TranscribeAsync(silence, 0.5, TranscriptPrompt.For(settings), WarmUpTimeout, ct).ConfigureAwait(false);
             Set(SpeechStatus.Ready, "Ready");
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -124,15 +183,43 @@ public sealed class GenieXSupervisor
         }
     }
 
-    private async Task<bool> WaitUntilUpAsync(IGenieXServer server, CancellationToken ct)
+    private Task WarmUpAsync(IGenieXServer server, MurmurSettings settings, CancellationToken ct)
     {
+        var silence = AudioConverter.ToWav(new float[AudioConverter.TargetRate / 2]);
+        // Same prompt as a real take, so the server can keep its opening ready.
+        return server.TranscribeAsync(silence, 0.5, TranscriptPrompt.For(settings), WarmUpTimeout, ct);
+    }
+
+    /// <summary>Starts GenieX and waits until it answers; false if it exits or never answers.</summary>
+    private async Task<bool> LaunchAsync(IGenieXServer server, string exe, bool workaround, CancellationToken ct)
+    {
+        IStartedServer started;
+        lock (_gate)
+        {
+            StopStarted();
+            started = _launcher.Launch(exe, workaround);
+            _started = started;
+            _startedWithWorkaround = workaround;
+        }
         var start = _time.GetTimestamp();
         while (_time.GetElapsedTime(start) < StartTimeout)
         {
             await Task.Delay(PollInterval, _time, ct).ConfigureAwait(false);
             if (await server.IsUpAsync(ct).ConfigureAwait(false)) return true;
+            if (started.HasExited)
+            {
+                _log($"GenieX exited before it answered ({(workaround ? "with" : "without")} GGML_HEXAGON_HOSTBUF=0)");
+                return false;
+            }
         }
         return false;
+    }
+
+    private void StopStarted()
+    {
+        try { _started?.Stop(); }
+        catch (Exception ex) { _log("Stopping GenieX failed: " + ex.Message); }
+        _started = null;
     }
 
     private void Set(SpeechStatus status, string message)

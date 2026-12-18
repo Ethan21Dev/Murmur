@@ -49,6 +49,7 @@ public sealed class GenieXDictationPipeline : IDictationPipeline
     private readonly Func<bool> _isWarm;
     private readonly Action<string> _log;
     private readonly Func<bool>? _serverMissing;
+    private readonly Func<GenieXException, bool>? _serverFailed;
     private readonly Func<MurmurSettings> _settings;
 
     /// <param name="transcriber">Current client; settings can change between takes.</param>
@@ -56,9 +57,12 @@ public sealed class GenieXDictationPipeline : IDictationPipeline
     /// <param name="log">Timings and errors. Never given dictated text.</param>
     /// <param name="serverMissing">Called when GenieX isn't running; returns true if it is being started again.</param>
     /// <param name="settings">Current settings for the prompt and the text rules; defaults when null.</param>
+    /// <param name="serverFailed">Called first on any GenieX error; returns true if GenieX is being restarted the safer way.</param>
     public GenieXDictationPipeline(IAudioRecorder recorder, Func<ITranscriber> transcriber, ITextInserter inserter,
-        Func<bool> isWarm, Action<string>? log = null, Func<bool>? serverMissing = null, Func<MurmurSettings>? settings = null)
+        Func<bool> isWarm, Action<string>? log = null, Func<bool>? serverMissing = null, Func<MurmurSettings>? settings = null,
+        Func<GenieXException, bool>? serverFailed = null)
     {
+        _serverFailed = serverFailed;
         _settings = settings ?? (() => new MurmurSettings());
         _recorder = recorder;
         _transcriber = transcriber;
@@ -153,6 +157,10 @@ public sealed class GenieXDictationPipeline : IDictationPipeline
         catch (GenieXException ex)
         {
             _log($"Take {seconds:0.0} s: GenieX {ex.Kind}: {ex.Detail}");
+            if (ex.Kind != GenieXError.Timeout && _serverFailed?.Invoke(ex) == true)
+            {
+                throw new DictationException("GenieX had a problem, so Murmur is restarting it. Try again in a moment", ex);
+            }
             if (ex.Kind == GenieXError.NotRunning && _serverMissing?.Invoke() == true)
             {
                 throw new DictationException("GenieX isn't running; Murmur is starting it. Try again in a moment", ex);

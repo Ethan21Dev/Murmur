@@ -6,7 +6,7 @@ Checks three things that decide how fast Murmur can paste:
 - **Prompt reuse:** whether GenieX skips re-reading Murmur's instructions when the next request starts the same way. First run: only partly, and only with HOSTBUF=0.
 - **Audio:** how long GenieX takes to take in audio. The Windows voice says "Send the report to Sam." once (about 2 s) and four times in a row (about 8 s); each is sent asking for 1 token, so only the audio part is timed. Then the short clip is transcribed in full, to check the words still come out right without HOSTBUF.
 
-It measures both with GenieX started the way Murmur starts it (`GGML_HEXAGON_HOSTBUF=0`), then without that setting, and then starts GenieX again the way Murmur runs it, even if a step fails. It also saves `geniex serve --help` so other server options can be checked. It only talks to GenieX on this laptop and changes no settings.
+It measures all three with GenieX started with `GGML_HEXAGON_HOSTBUF=0` (how Murmur ran it before 0.4.4), then without that setting, and then starts GenieX again the way Murmur 0.4.4 runs it (without the setting, or with it if GenieX won't start), even if a step fails. It also saves `geniex serve --help` so other server options can be checked. It only talks to GenieX on this laptop and changes no settings.
 
 ## Run it
 

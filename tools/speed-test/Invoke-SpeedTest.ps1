@@ -11,7 +11,8 @@
       1. restarts `geniex serve --think=false` with GGML_HEXAGON_HOSTBUF=0, the way Murmur does,
          and measures writing speed, prompt reuse and audio;
       2. restarts it WITHOUT GGML_HEXAGON_HOSTBUF and measures the same, if it starts and answers;
-      3. always puts GenieX back the way Murmur runs it (HOSTBUF=0), even if a step fails or you
+      3. always puts GenieX back the way Murmur 0.4.4 runs it (without HOSTBUF, or with HOSTBUF=0
+         if that won't start), even if a step fails or you
          press Ctrl+C;
       4. saves `geniex serve --help` so the other server options can be checked.
 
@@ -369,10 +370,10 @@ try {
         } catch { Say "Couldn't read 'geniex serve --help': $($_.Exception.Message)" 'Yellow' }
 
         Say ''
-        Say 'Restarting GenieX with GGML_HEXAGON_HOSTBUF=0 (how Murmur runs it). Loading the model takes about 10-15 s...'
+        Say 'Restarting GenieX with GGML_HEXAGON_HOSTBUF=0 (how Murmur ran it before 0.4.4). Loading the model takes about 10-15 s...'
         $err = Start-Server $true
         if ($err) { throw "GenieX with HOSTBUF=0 didn't start: $err" }
-        $results += Measure-Server 'A: GGML_HEXAGON_HOSTBUF=0 (Murmur today)'
+        $results += Measure-Server 'A: GGML_HEXAGON_HOSTBUF=0 (Murmur before 0.4.4)'
 
         Say ''
         Say 'Restarting GenieX WITHOUT GGML_HEXAGON_HOSTBUF...'
@@ -387,10 +388,15 @@ catch {
 finally {
     if (-not $NoRestart -and $script:Geniex) {
         Write-Host ''
-        Write-Host 'Putting GenieX back the way Murmur runs it (GGML_HEXAGON_HOSTBUF=0)...' -ForegroundColor Cyan
-        $err = Start-Server $true
-        if ($err) { Say "GenieX didn't come back: $err. Start Murmur; it starts GenieX the usual way." 'Yellow' }
-        else { Say 'GenieX is back as Murmur runs it (HOSTBUF=0), model loaded.'; $restored = $true }
+        Write-Host 'Putting GenieX back the way Murmur runs it (without GGML_HEXAGON_HOSTBUF)...' -ForegroundColor Cyan
+        $err = Start-Server $false
+        if (-not $err) { Say 'GenieX is back as Murmur runs it (without HOSTBUF), model loaded.'; $restored = $true }
+        else {
+            Say "Without HOSTBUF GenieX didn't come back ($err); trying with GGML_HEXAGON_HOSTBUF=0, Murmur's fallback..." 'Yellow'
+            $err = Start-Server $true
+            if ($err) { Say "GenieX didn't come back: $err. Start Murmur; it starts GenieX the usual way." 'Yellow' }
+            else { Say 'GenieX is back with HOSTBUF=0 (Murmur''s fallback), model loaded.'; $restored = $true }
+        }
     }
 }
 

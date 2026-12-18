@@ -53,7 +53,7 @@ Microphone and GenieX
 
 - The hotkey and pasting don't work over windows running as administrator, because Windows blocks them.
 - If you keep Alt held for more than 1.5 seconds after letting go of `, Murmur doesn't paste. It leaves the text on the clipboard and the pill says to press Ctrl+V.
-- Murmur starts GenieX with GGML_HEXAGON_HOSTBUF=0. If GenieX was already running without it, Murmur uses it as it is; the warning for that comes in milestone 5.
+- Since 0.4.4 Murmur starts GenieX without GGML_HEXAGON_HOSTBUF, and restarts it with GGML_HEXAGON_HOSTBUF=0 only if that server fails (the log says why). A GenieX that was already running is used as it is.
 - GenieX keeps running after you quit Murmur, so the model stays loaded.
 
 ## 5. Report back
