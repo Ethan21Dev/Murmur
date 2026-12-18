@@ -1,6 +1,7 @@
 # Builds Murmur's installer (Murmur-Setup-<version>-arm64.exe) on a Windows runner.
 # It runs the tests first and uploads the installer as a workflow artifact.
-# It never creates a release or publishes anything.
+# On a version tag (v1.2.3) it also creates the GitHub release "Murmur 1.2.3"
+# and attaches the installer and its SHA-256. Nothing else is published.
 name: Installer
 
 on:
@@ -53,3 +54,41 @@ jobs:
             artifacts/installer/*.exe
             artifacts/installer/*.sha256
           if-no-files-found: error
+
+  release:
+    # Only for version tags, and only this job may write to the repo (releases).
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag matches the app version
+        id: version
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          app=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/Murmur.App/Murmur.App.csproj | head -1)
+          if [ "$tag" != "$app" ]; then echo "::error::Tag $GITHUB_REF_NAME doesn't match the app version $app"; exit 1; fi
+          echo "version=$app" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: Murmur-Setup
+          path: dist
+      - name: Check the installer's SHA-256
+        working-directory: dist
+        run: sha256sum -c "Murmur-Setup-${{ steps.version.outputs.version }}-arm64.exe.sha256"
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        shell: bash
+        run: |
+          sed "s/{{VERSION}}/$VERSION/g" installer/release-notes.md > notes.md
+          files=(dist/Murmur-Setup-$VERSION-arm64.exe dist/Murmur-Setup-$VERSION-arm64.exe.sha256)
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" --title "Murmur $VERSION" --notes-file notes.md --verify-tag
+          fi
