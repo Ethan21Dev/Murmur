@@ -17,10 +17,12 @@ public enum HotkeyAction
     /// <summary>Stop recording and throw the audio away (Esc, or a tap too short to be speech).</summary>
     Cancel,
     /// <summary>
-    /// Before letting this Alt/Win release through, tap <see cref="VirtualKeys.MaskKey"/>
-    /// so the active app does not open its menu bar (or the Start menu opens).
+    /// Tap <see cref="VirtualKeys.MaskKey"/> now, while the chord's Alt/Win is
+    /// still down. The app then sees another key between Alt/Win going down
+    /// and up, so their release does not open its menu bar or the Start menu.
+    /// Sent once per chord press, before the Start/Stop it goes with.
     /// </summary>
-    MaskModifierRelease,
+    MaskModifiers,
 }
 
 /// <summary>One key event from the low-level keyboard hook.</summary>
@@ -42,7 +44,7 @@ public sealed class HotkeyEngine
 {
     private Modifiers _held = Modifiers.None;
     private bool _mainDown;          // the main key's press was ours (swallowed)
-    private bool _chordUsed;         // a chord fired since the hotkey's Alt/Win went down
+    private bool _masked;            // mask key already tapped since the hotkey's Alt/Win went down
     private long _startedAt;
 
     public HotkeyEngine(Hotkey hotkey, HotkeyMode mode)
@@ -125,7 +127,7 @@ public sealed class HotkeyEngine
         }
 
         _held &= ~mod;
-        var actions = new List<HotkeyAction>(2);
+        var actions = new List<HotkeyAction>(1);
 
         // Hold mode: letting go of any of the chord's modifiers ends the take.
         if (IsRecording && Mode == HotkeyMode.Hold && Hotkey.Modifiers.HasFlag(mod))
@@ -134,14 +136,8 @@ public sealed class HotkeyEngine
             // _mainDown stays set: the main key's release is still ours to swallow.
         }
 
-        // Alt or Win released after a chord: mask it so it is not a lone press.
-        if (_chordUsed && (mod == Modifiers.Alt || mod == Modifiers.Win) && Hotkey.Modifiers.HasFlag(mod))
-        {
-            actions.Insert(0, HotkeyAction.MaskModifierRelease);
-        }
-
-        if ((_held & (Modifiers.Alt | Modifiers.Win) & Hotkey.Modifiers) == Modifiers.None)
-            _chordUsed = false;
+        if ((_held & MaskedModifiers) == Modifiers.None)
+            _masked = false;
 
         // Modifier releases are never swallowed: apps must see them, or they
         // would think Alt is still down.
@@ -158,19 +154,24 @@ public sealed class HotkeyEngine
             if (IsPaused || _held != Hotkey.Modifiers) return KeyDecision.PassThrough;
 
             _mainDown = true;
-            _chordUsed = true;
+            var actions = new List<HotkeyAction>(2);
+            if (!_masked && (Hotkey.Modifiers & MaskedModifiers) != Modifiers.None)
+            {
+                actions.Add(HotkeyAction.MaskModifiers);
+                _masked = true;
+            }
             if (!IsRecording)
             {
                 IsRecording = true;
                 _startedAt = e.TimestampMs;
-                return new KeyDecision(true, [HotkeyAction.Start]);
+                actions.Add(HotkeyAction.Start);
             }
-            if (Mode == HotkeyMode.Toggle)
+            else if (Mode == HotkeyMode.Toggle)
             {
                 IsRecording = false;
-                return new KeyDecision(true, [HotkeyAction.Stop]);
+                actions.Add(HotkeyAction.Stop);
             }
-            return new KeyDecision(true, []);
+            return new KeyDecision(true, actions);
         }
 
         // Key up: swallow it only if we swallowed its press.
@@ -180,6 +181,9 @@ public sealed class HotkeyEngine
             return new KeyDecision(true, [EndHold(e.TimestampMs)]);
         return new KeyDecision(true, []);
     }
+
+    // A lone press and release of these opens a menu (Alt) or the Start menu (Win).
+    private const Modifiers MaskedModifiers = Modifiers.Alt | Modifiers.Win;
 
     private HotkeyAction EndHold(long now)
     {

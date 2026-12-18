@@ -21,7 +21,8 @@ public class HotkeyEngineTests
         Assert.False(Down(e, VirtualKeys.LMenu).Swallow);
         var start = Down(e, Backtick);
         Assert.True(start.Swallow);
-        Assert.Equal([Start], start.Actions);
+        // The mask key is tapped while Alt is still down, before Start.
+        Assert.Equal([MaskModifiers, Start], start.Actions);
         Assert.True(e.IsRecording);
 
         var stop = Up(e, Backtick, afterMs: 800);
@@ -31,17 +32,17 @@ public class HotkeyEngineTests
 
         var altUp = Up(e, VirtualKeys.LMenu);
         Assert.False(altUp.Swallow);                  // apps must see Alt go up
-        Assert.Equal([MaskModifierRelease], altUp.Actions);
+        Assert.Empty(altUp.Actions);
     }
 
     [Fact]
-    public void Hold_stops_when_alt_is_released_first_and_masks_it()
+    public void Hold_stops_when_alt_is_released_first()
     {
         var e = Hold();
         Down(e, VirtualKeys.RMenu);
-        Down(e, Backtick);
+        Assert.Equal([MaskModifiers, Start], Down(e, Backtick).Actions);
         var altUp = Up(e, VirtualKeys.RMenu, afterMs: 900);
-        Assert.Equal([MaskModifierRelease, Stop], altUp.Actions);
+        Assert.Equal([Stop], altUp.Actions);
         Assert.False(altUp.Swallow);
         // The backtick release that follows is still ours, so no stray ` is typed.
         var keyUp = Up(e, Backtick);
@@ -107,15 +108,16 @@ public class HotkeyEngineTests
     {
         var e = Toggle();
         Down(e, VirtualKeys.LMenu);
-        Assert.Equal([Start], Down(e, Backtick).Actions);
+        Assert.Equal([MaskModifiers, Start], Down(e, Backtick).Actions);
         Assert.True(Up(e, Backtick).Swallow);
-        Assert.Equal([MaskModifierRelease], Up(e, VirtualKeys.LMenu).Actions);
+        Assert.Empty(Up(e, VirtualKeys.LMenu).Actions);
         Assert.True(e.IsRecording);              // still recording after letting go
 
+        // A fresh Alt press gets its own mask.
         Down(e, VirtualKeys.LMenu, afterMs: 2000);
-        Assert.Equal([Stop], Down(e, Backtick).Actions);
+        Assert.Equal([MaskModifiers, Stop], Down(e, Backtick).Actions);
         Up(e, Backtick);
-        Assert.Equal([MaskModifierRelease], Up(e, VirtualKeys.LMenu).Actions);
+        Up(e, VirtualKeys.LMenu);
         Assert.False(e.IsRecording);
     }
 
@@ -174,18 +176,28 @@ public class HotkeyEngineTests
         Assert.Equal([Cancel], e.Configure(new Hotkey(Modifiers.Ctrl, VirtualKeys.F1 + 8), HotkeyMode.Hold));
 
         Down(e, VirtualKeys.RControl);
+        // Ctrl is not Alt or Win, so no mask is needed.
         Assert.Equal([Start], Down(e, VirtualKeys.F1 + 8).Actions);
-        // Ctrl is not Alt or Win, so its release needs no mask.
         Assert.Equal([Stop], Up(e, VirtualKeys.RControl, afterMs: 600).Actions);
     }
 
     [Fact]
-    public void Win_chord_masks_win_release()
+    public void Win_chord_is_masked_too()
     {
         var e = new HotkeyEngine(new Hotkey(Modifiers.Win, VirtualKeys.Space), HotkeyMode.Hold);
         Down(e, VirtualKeys.LWin);
-        Assert.Equal([Start], Down(e, VirtualKeys.Space).Actions);
-        Assert.Equal([MaskModifierRelease, Stop], Up(e, VirtualKeys.LWin, afterMs: 700).Actions);
+        Assert.Equal([MaskModifiers, Start], Down(e, VirtualKeys.Space).Actions);
+        Assert.Equal([Stop], Up(e, VirtualKeys.LWin, afterMs: 700).Actions);
+    }
+
+    [Fact]
+    public void Mask_is_sent_once_while_alt_stays_down()
+    {
+        var e = Hold();
+        Down(e, VirtualKeys.LMenu);
+        Assert.Equal([MaskModifiers, Start], Down(e, Backtick).Actions);
+        Up(e, Backtick, afterMs: 500);
+        Assert.Equal([Start], Down(e, Backtick).Actions);   // second take, Alt never released
     }
 
     [Fact]
@@ -204,7 +216,7 @@ public class HotkeyEngineTests
         Down(e, Backtick);
         Up(e, Backtick);
         e.NotifyRecordingEnded();
-        Assert.Equal([Start], Down(e, Backtick).Actions);
+        Assert.Equal([Start], Down(e, Backtick).Actions);   // Alt still held: already masked
     }
 
     [Fact]
