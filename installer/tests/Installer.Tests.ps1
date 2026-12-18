@@ -31,7 +31,7 @@ Check 'every file the script names exists' {
     foreach ($m in [regex]::Matches($iss, '(?m)^(?:WizardImageFile|WizardSmallImageFile|SetupIconFile|InfoBeforeFile)=(.+)$')) {
         foreach ($f in $m.Groups[1].Value.Split(',')) { if (-not (Test-Path (Join-Path $root ($f.Trim() -replace '\\', '/')))) { $missing += $f } }
     }
-    if (-not (Test-Path (Join-Path $repo 'THIRD-PARTY-NOTICES.md'))) { $missing += 'THIRD-PARTY-NOTICES.md' }
+    foreach ($f in 'THIRD-PARTY-NOTICES.md', 'LICENSE') { if (-not (Test-Path (Join-Path $repo $f))) { $missing += $f } }
     $missing.Count -eq 0
 }
 Check 'geniex folders match the app' {

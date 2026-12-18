@@ -88,6 +88,10 @@ To build the installer, run `installer\Build-Installer.ps1` (needs Inno Setup 6.
 - `tools/npu-gate`, `tools/speed-test`, `tools/installer`: the NPU check, GenieX speed test and MSIX build used during development.
 - `PLAN.md` and `docs/M*-test.md`: the development plan and the test steps for each milestone.
 
+## License
+
+Murmur is released under the [MIT License](LICENSE).
+
 ## Acknowledgements
 
 Murmur is an independent project. It isn't affiliated with or endorsed by Qualcomm, Google, Dell or Microsoft. Snapdragon and Hexagon are trademarks of Qualcomm Incorporated, and Gemma is a trademark of Google LLC. Murmur doesn't include GenieX or the Gemma model; you download them yourself under their own terms. Bundled components and their licenses are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
