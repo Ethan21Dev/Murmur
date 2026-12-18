@@ -97,6 +97,11 @@ public sealed class GenieXDictationPipeline : IDictationPipeline
             return new DictationResult("", "Didn't hear anything");
         }
 
+        // Only the speech goes to the model: quiet before, after and in long pauses costs model time.
+        var trimmed = SpeechAudio.TrimSilence(audio);
+        double sentSeconds = trimmed.Length / (double)AudioConverter.TargetRate;
+        audio = trimmed;
+
         var settings = _settings();
         var prompt = TranscriptPrompt.For(settings);
         var transcriber = _transcriber();
@@ -127,8 +132,12 @@ public sealed class GenieXDictationPipeline : IDictationPipeline
 
         var raw = TranscriptRequest.Join(parts);
         var text = raw;
-        int corrections = 0, lists = 0;
-        if (settings.CleanupEnabled) text = SpokenCleanup.ApplySelfCorrections(text, out corrections);
+        int fillers = 0, corrections = 0, lists = 0;
+        if (settings.CleanupEnabled)
+        {
+            text = SpokenCleanup.RemoveFillers(text, out fillers);
+            text = SpokenCleanup.ApplySelfCorrections(text, out corrections);
+        }
         if (settings.FormattingEnabled)
         {
             text = SpokenCleanup.MakeLists(text, out lists);
@@ -146,11 +155,11 @@ public sealed class GenieXDictationPipeline : IDictationPipeline
         long pasteMs = sw.ElapsedMilliseconds - stopMs - modelMs - rulesMs;
         // Timings and sizes only; the dictated text is logged only when LogText is on.
         string tokens = promptTokens is null && outputTokens is null ? "" : $", tokens in {promptTokens?.ToString() ?? "?"} out {outputTokens?.ToString() ?? "?"}";
-        _log($"Take {seconds:0.0} s, {parts.Count} clip(s), {text.Length} chars, {outcome}: " +
+        _log($"Take {seconds:0.0} s, sent {sentSeconds:0.0} s of speech, {parts.Count} clip(s), {text.Length} chars, {outcome}: " +
              $"stop {stopMs} ms, model {modelMs} ms, rules {rulesMs} ms, paste {pasteMs} ms, release to text {sw.ElapsedMilliseconds} ms " +
              $"(cleanup {(settings.CleanupEnabled ? "on" : "off")}, formatting {(settings.FormattingEnabled ? "on" : "off")}, " +
              $"style {settings.Style}, prompt {prompt.System.Length} chars{tokens}; " +
-             $"model gave {LineCount(raw)} line(s), Murmur fixed {corrections} self-correction(s) and made {lists} list(s))");
+             $"model gave {LineCount(raw)} line(s), Murmur removed {fillers} filler(s), fixed {corrections} self-correction(s) and made {lists} list(s))");
         if (LogText)
         {
             _log("Model text: " + raw.ReplaceLineEndings(" | "));

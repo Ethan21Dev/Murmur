@@ -51,6 +51,57 @@ public static class SpeechAudio
         return false;
     }
 
+    /// <summary>Quiet kept before the first word, so a soft start ("f", "s", "h") isn't cut.</summary>
+    public const double LeadPadSeconds = 0.3;
+
+    /// <summary>Quiet kept after the last word, so a soft ending isn't cut.</summary>
+    public const double TailPadSeconds = 0.4;
+
+    /// <summary>Pauses inside a take longer than this are shortened to it. The model still hears a pause.</summary>
+    public const double MaxPauseSeconds = 0.8;
+
+    /// <summary>
+    /// Cuts the quiet before the first word and after the last, and shortens long pauses in
+    /// between, because the model spends time on every second of audio it gets (about 40 ms
+    /// per second on the laptop). Uses the same loudness test as <see cref="HasSpeech"/>.
+    /// Returns the take unchanged when no window is loud.
+    /// </summary>
+    public static float[] TrimSilence(float[] mono, int sampleRate = AudioConverter.TargetRate)
+    {
+        ArgumentNullException.ThrowIfNull(mono);
+        int window = sampleRate * 30 / 1000;
+        int step = window / 2;
+        if (mono.Length < window) return mono;
+
+        // Loud stretches, as [start, end) sample ranges, merged when they touch.
+        var loud = new List<(int Start, int End)>();
+        for (int at = 0; at + window <= mono.Length; at += step)
+        {
+            if (Rms(mono.AsSpan(at, window)) < SpeechRms) continue;
+            if (loud.Count > 0 && at <= loud[^1].End) loud[^1] = (loud[^1].Start, at + window);
+            else loud.Add((at, at + window));
+        }
+        if (loud.Count == 0) return mono;
+
+        int lead = (int)(sampleRate * LeadPadSeconds), tail = (int)(sampleRate * TailPadSeconds);
+        int maxPause = (int)(sampleRate * MaxPauseSeconds);
+        var output = new List<float>(mono.Length);
+        int from = Math.Max(0, loud[0].Start - lead);
+        for (int i = 0; i < loud.Count; i++)
+        {
+            int end = loud[i].End;
+            if (i + 1 < loud.Count && loud[i + 1].Start - end > maxPause)
+            {
+                // Keep half the allowed pause after this stretch and half before the next.
+                output.AddRange(mono.AsSpan(from, end + maxPause / 2 - from).ToArray());
+                from = loud[i + 1].Start - maxPause / 2;
+            }
+        }
+        int last = Math.Min(mono.Length, loud[^1].End + tail);
+        output.AddRange(mono.AsSpan(from, last - from).ToArray());
+        return output.Count == mono.Length ? mono : [.. output];
+    }
+
     /// <summary>
     /// Splits a take into pieces of at most <paramref name="maxSeconds"/>.
     /// Each cut is placed at the quietest 100 ms in the last 4 seconds before

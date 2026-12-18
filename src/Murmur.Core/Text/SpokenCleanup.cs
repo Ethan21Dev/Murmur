@@ -57,6 +57,41 @@ public static partial class SpokenCleanup
     };
 
     /// <summary>
+    /// Removes filler sounds the model left in: um, umm, uh, uhm, er, erm, hmm. "ER" in capitals
+    /// (the emergency room) stays. Returns how many were removed.
+    /// </summary>
+    public static string RemoveFillers(string text, out int count)
+    {
+        int n = 0;
+        if (string.IsNullOrEmpty(text)) { count = 0; return text; }
+        var result = Filler().Replace(text, m =>
+        {
+            n++;
+            bool pre = m.Groups["pre"].Success, post = m.Groups["post"].Value.Contains(',');
+            string end = m.Groups["end"].Value;
+            if (end.Length > 0) return end + m.Groups["space"].Value;   // "I think so, um." -> "I think so."
+            if (pre && post) return m.Groups["pre"].Value;                // "So, um, I think" -> "So, I think"
+            if (pre) return m.Groups["pre"].Value;                        // "So, um I think" -> "So, I think"
+            return m.Index == 0 || IsSentenceGap(text, m.Index) ? "" : " ";
+        });
+        count = n;
+        if (n == 0) return text;
+        result = Regex.Replace(result, @"[ \t]{2,}", " ");
+        result = Regex.Replace(result, @"[ \t]+([,.!?;:])", "$1");
+        result = Regex.Replace(result, @"(?m)^[ \t]+|[ \t]+$", "");
+        // A sentence that started with the filler gets its capital back.
+        result = Regex.Replace(result, @"(^|[.!?]\s+|\n)(\p{Ll})", m => m.Groups[1].Value + m.Groups[2].Value.ToUpperInvariant());
+        return result.Trim();
+    }
+
+    private static bool IsSentenceGap(string text, int index)
+    {
+        int i = index - 1;
+        while (i >= 0 && text[i] == ' ') i--;
+        return i < 0 || text[i] is '.' or '!' or '?' or '\n';
+    }
+
+    /// <summary>
     /// "Send it Tuesday, no, Wednesday" becomes "Send it Wednesday". Returns how many corrections were made.
     /// </summary>
     public static string ApplySelfCorrections(string text, out int count)
@@ -344,6 +379,10 @@ public static partial class SpokenCleanup
 
     [GeneratedRegex(@"\s+(and|or)\s+(?!.*\s(and|or)\s)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex LastAnd();
+
+    [GeneratedRegex(@"(?<pre>[,;][ \t]*)?(?<![\p{L}\p{N}'\-])(?:[Uu]m+|[Uu]h+m*|[Ee]rm?|[Hh]m+)(?![\p{L}\p{N}'\-])(?<post>,?)(?<end>[.!?]?)(?<space>[ \t]*)",
+        RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
+    private static partial Regex Filler();
 
     [GeneratedRegex(@"^(and|or)\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex LeadingAnd();
