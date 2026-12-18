@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -21,7 +20,8 @@ namespace Murmur.App.Audio;
 /// opened when the hotkey goes down. When it comes up, Murmur takes the audio it already has at
 /// once and closes the microphone in the background, so the model doesn't wait for Windows to
 /// close it, and Windows still stops showing the microphone in use right after the take.
-/// Audio is kept in memory, never written to disk, and converted to 16 kHz mono when the take ends.
+/// Audio is kept in memory, never written to disk, and turned into 16 kHz mono as it arrives,
+/// so that is already done when the take ends.
 /// </summary>
 internal sealed class MicrophoneRecorder : IAudioRecorder
 {
@@ -35,7 +35,7 @@ internal sealed class MicrophoneRecorder : IAudioRecorder
         public readonly WasapiCapture Capture = capture;
         public readonly WaveFormat Format = format;
         public readonly IProgress<double> Level = level;
-        public readonly MemoryStream Buffer = new();
+        public readonly StreamingResampler Audio = new(format.SampleRate);
         public readonly TaskCompletionSource<Exception?> Stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool Ended;
         public long LastLevel;
@@ -102,16 +102,14 @@ internal sealed class MicrophoneRecorder : IAudioRecorder
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var take = Interlocked.Exchange(ref _take, null);
         if (take is null) return [];
-        byte[] raw;
+        float[] samples;
         lock (take)
         {
             take.Ended = true;
-            raw = take.Buffer.ToArray();
-            take.Buffer.Dispose();
+            samples = take.Audio.ToArray();
         }
         var closing = CloseAsync(take, "take");
-        long snapshotMs = sw.ElapsedMilliseconds;
-        if (raw.Length == 0)
+        if (samples.Length == 0)
         {
             // Nothing arrived: wait for the close to learn whether the microphone failed.
             var error = await closing.ConfigureAwait(false);
@@ -122,8 +120,7 @@ internal sealed class MicrophoneRecorder : IAudioRecorder
             }
             return [];
         }
-        var samples = await Task.Run(() => AudioConverter.ToMono16k(raw, take.Format)).ConfigureAwait(false);
-        Log.Write($"Microphone: audio taken in {snapshotMs} ms (closing in the background), convert to 16 kHz mono {sw.ElapsedMilliseconds - snapshotMs} ms");
+        Log.Write($"Microphone: audio taken in {sw.ElapsedMilliseconds} ms, already 16 kHz mono (closing in the background)");
         return samples;
     }
 
@@ -131,11 +128,7 @@ internal sealed class MicrophoneRecorder : IAudioRecorder
     {
         var take = Interlocked.Exchange(ref _take, null);
         if (take is null) return;
-        lock (take)
-        {
-            take.Ended = true;
-            take.Buffer.Dispose();
-        }
+        lock (take) take.Ended = true;
         await CloseAsync(take, "cancelled take").ConfigureAwait(false);
     }
 
@@ -189,19 +182,20 @@ internal sealed class MicrophoneRecorder : IAudioRecorder
     private static void OnData(Take take, WaveInEventArgs e)
     {
         if (e.BytesRecorded <= 0) return;
-        var bytes = e.BufferSpan[..e.BytesRecorded];
+        float[] mono;
+        try { mono = AudioConverter.ToMono(e.BufferSpan[..e.BytesRecorded], take.Format); }
+        catch (NotSupportedException) { return; }
         lock (take)
         {
             if (take.Ended) return;
-            take.Buffer.Write(bytes);
+            take.Audio.Add(mono);
         }
 
         // Update the overlay bars about 20 times a second.
         long now = Environment.TickCount64;
         if (now - take.LastLevel < 50) return;
         take.LastLevel = now;
-        try { take.Level.Report(SpeechAudio.Level(AudioConverter.ToMono(bytes, take.Format))); }
-        catch (NotSupportedException) { }
+        take.Level.Report(SpeechAudio.Level(mono));
     }
 
     private static bool IsAccessDenied(Exception ex) =>

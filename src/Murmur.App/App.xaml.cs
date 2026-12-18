@@ -78,6 +78,12 @@ public partial class App : Application
         pipeline.LogText = Environment.GetEnvironmentVariable("MURMUR_LOG_TEXT") == "1";
         if (pipeline.LogText) Log.Write("MURMUR_LOG_TEXT=1: the log will include what you dictate");
         _dictation = new DictationCoordinator(pipeline, _overlay, _engine.NotifyRecordingEnded);
+        var warmSettings = _settings.Clone();
+        _ = System.Threading.Tasks.Task.Run(() =>
+        {
+            try { GenieXDictationPipeline.WarmUpText(warmSettings); }
+            catch (Exception ex) { Log.Write("Text warm-up failed: " + ex.Message); }
+        });
 
         _hook = new KeyboardHook(_engine);
         _hook.ActionRaised += a => Dispatcher.BeginInvoke(() => Run(a));

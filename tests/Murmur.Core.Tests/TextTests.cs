@@ -37,12 +37,12 @@ public sealed class PromptTests
     }
 
     [Fact]
-    public void Formatting_asks_for_lists_of_three_or_more()
+    public void Formatting_asks_only_for_paragraphs_because_Murmur_makes_lists()
     {
         var p = TranscriptPrompt.Build(cleanup: false, formatting: true, []).System;
         Assert.Contains("exactly the words", p);
-        Assert.Contains("three or more items", p);
-        Assert.Contains("\"- \"", p);
+        Assert.Contains("new paragraph", p);
+        Assert.DoesNotContain("list", p); // list markers cost output tokens; Murmur adds them
     }
 
     [Fact]
@@ -50,7 +50,7 @@ public sealed class PromptTests
     {
         var p = TranscriptPrompt.For(new MurmurSettings()).System;
         Assert.Contains("um, uh", p);
-        Assert.Contains("three or more items", p);
+        Assert.Contains("new paragraph", p);
     }
 
     [Fact]

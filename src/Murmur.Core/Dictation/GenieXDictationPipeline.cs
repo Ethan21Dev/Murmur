@@ -84,6 +84,37 @@ public sealed class GenieXDictationPipeline : IDictationPipeline
 
     public Task CancelAsync() => _recorder.CancelAsync();
 
+    /// <summary>Murmur's own pass after the model: fillers, self-corrections, lists, then the text rules.</summary>
+    public static string ShapeText(string raw, MurmurSettings settings, out int fillers, out int corrections, out int lists)
+    {
+        var text = raw;
+        fillers = corrections = lists = 0;
+        if (settings.CleanupEnabled)
+        {
+            text = SpokenCleanup.RemoveFillers(text, out fillers);
+            text = SpokenCleanup.ApplySelfCorrections(text, out corrections);
+        }
+        if (settings.FormattingEnabled)
+        {
+            text = SpokenCleanup.MakeLists(text, out lists);
+            // Close up the items first, so a list the model spread over blank lines is numbered as one.
+            text = SpokenCleanup.SpaceLists(text);
+            text = SpokenCleanup.SetListStyle(text, settings.ListStyle);
+        }
+        return TextRules.For(settings).Apply(text);
+    }
+
+    /// <summary>
+    /// Runs the text pass once on made-up text at start, so the first real take doesn't pay for
+    /// loading that code (17 to 31 ms on the laptop). Nothing is logged or pasted.
+    /// </summary>
+    public static void WarmUpText(MurmurSettings settings)
+    {
+        var all = settings.Clone();
+        all.CleanupEnabled = all.FormattingEnabled = true;
+        ShapeText(TranscriptRequest.Join(["Um, send it Tuesday, no, Wednesday.", "I need to buy eggs, milk and bread."]), all, out _, out _, out _);
+    }
+
     public async Task<DictationResult> FinishAsync(CancellationToken ct)
     {
         var sw = Stopwatch.StartNew();
@@ -131,21 +162,7 @@ public sealed class GenieXDictationPipeline : IDictationPipeline
         long modelMs = sw.ElapsedMilliseconds - stopMs;
 
         var raw = TranscriptRequest.Join(parts);
-        var text = raw;
-        int fillers = 0, corrections = 0, lists = 0;
-        if (settings.CleanupEnabled)
-        {
-            text = SpokenCleanup.RemoveFillers(text, out fillers);
-            text = SpokenCleanup.ApplySelfCorrections(text, out corrections);
-        }
-        if (settings.FormattingEnabled)
-        {
-            text = SpokenCleanup.MakeLists(text, out lists);
-            // Close up the items first, so a list the model spread over blank lines is numbered as one.
-            text = SpokenCleanup.SpaceLists(text);
-            text = SpokenCleanup.SetListStyle(text, settings.ListStyle);
-        }
-        text = TextRules.For(settings).Apply(text);
+        var text = ShapeText(raw, settings, out int fillers, out int corrections, out int lists);
         long rulesMs = sw.ElapsedMilliseconds - stopMs - modelMs;
         if (text.Length == 0)
         {

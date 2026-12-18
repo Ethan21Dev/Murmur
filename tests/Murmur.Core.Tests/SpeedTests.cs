@@ -86,6 +86,15 @@ public sealed class ShortPromptAndTrimPipelineTests
     }
 
     [Fact]
+    public void Text_warm_up_runs_without_settings_changes()
+    {
+        var s = new MurmurSettings { CleanupEnabled = false, FormattingEnabled = false };
+        GenieXDictationPipeline.WarmUpText(s);
+        Assert.False(s.CleanupEnabled);
+        Assert.False(s.FormattingEnabled);
+    }
+
+    [Fact]
     public async Task Only_the_speech_is_sent_and_logged()
     {
         var take = new float[16000 * 5].Concat(AudioTests.Sine(220, 1, amp: 0.2f)).Concat(new float[16000 * 4]).ToArray();
