@@ -141,6 +141,8 @@ public sealed class GenieXDictationPipeline : IDictationPipeline
         if (settings.FormattingEnabled)
         {
             text = SpokenCleanup.MakeLists(text, out lists);
+            // Close up the items first, so a list the model spread over blank lines is numbered as one.
+            text = SpokenCleanup.SpaceLists(text);
             text = SpokenCleanup.SetListStyle(text, settings.ListStyle);
         }
         text = TextRules.For(settings).Apply(text);

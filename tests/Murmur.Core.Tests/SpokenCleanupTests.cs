@@ -92,6 +92,19 @@ public sealed class ListTests
     public void List_style_is_applied(string text, ListStyle style, string expected) =>
         Assert.Equal(expected, SpokenCleanup.SetListStyle(text, style));
 
+    [Theory]
+    // Blank line before and after the list, none between items.
+    [InlineData("I need to buy:\n1. eggs\n2. milk\n3. bread\nThen home.", "I need to buy:\n\n1. eggs\n2. milk\n3. bread\n\nThen home.")]
+    [InlineData("I need to buy:\n\n1. eggs\n\n2. milk\n\n\n3. bread", "I need to buy:\n\n1. eggs\n2. milk\n3. bread")]
+    [InlineData("- eggs\n\n- milk\n\n- bread", "- eggs\n- milk\n- bread")]
+    [InlineData("Intro.\n\n- a\n- b\n\nAfter.", "Intro.\n\n- a\n- b\n\nAfter.")]
+    // Not a list: left alone.
+    [InlineData("First paragraph.\n\nSecond paragraph.", "First paragraph.\n\nSecond paragraph.")]
+    [InlineData("- one item only\nThen text.", "- one item only\nThen text.")]
+    [InlineData("One line.", "One line.")]
+    public void Lists_are_spaced_from_the_text_around_them(string text, string expected) =>
+        Assert.Equal(expected, SpokenCleanup.SpaceLists(text));
+
     [Fact]
     public void Text_around_the_list_stays()
     {
@@ -127,7 +140,7 @@ public sealed class FallbackPipelineTests
     public async Task Fallbacks_run_when_the_model_misses()
     {
         var (text, log) = await Run("Send it Tuesday, no, Wednesday. I need to buy eggs, milk and bread.", new MurmurSettings());
-        Assert.Equal("Send it Wednesday.\nI need to buy:\n1. eggs\n2. milk\n3. bread", text);
+        Assert.Equal("Send it Wednesday.\nI need to buy:\n\n1. eggs\n2. milk\n3. bread", text);
         Assert.Contains("fixed 1 self-correction(s) and made 1 list(s)", Assert.Single(log));
         Assert.DoesNotContain("Wednesday", log[0]);
     }
@@ -136,11 +149,18 @@ public sealed class FallbackPipelineTests
     public async Task Lists_follow_the_list_style()
     {
         var (bullets, _) = await Run("I need to buy eggs, milk and bread.", new MurmurSettings { ListStyle = ListStyle.Bulleted });
-        Assert.Equal("I need to buy:\n- eggs\n- milk\n- bread", bullets);
+        Assert.Equal("I need to buy:\n\n- eggs\n- milk\n- bread", bullets);
         var (fromModel, _) = await Run("I need to buy:\n- eggs\n- milk\n- bread", new MurmurSettings());
-        Assert.Equal("I need to buy:\n1. eggs\n2. milk\n3. bread", fromModel);
+        Assert.Equal("I need to buy:\n\n1. eggs\n2. milk\n3. bread", fromModel);
         var (off, _) = await Run("I need to buy:\n- eggs\n- milk\n- bread", new MurmurSettings { FormattingEnabled = false });
         Assert.Equal("I need to buy:\n- eggs\n- milk\n- bread", off);
+    }
+
+    [Fact]
+    public async Task Model_lists_with_blank_lines_between_items_are_closed_up()
+    {
+        var (text, _) = await Run("I need to buy:\n\n- eggs\n\n- milk\n\n- bread\n\nThen I'll head home.", new MurmurSettings());
+        Assert.Equal("I need to buy:\n\n1. eggs\n2. milk\n3. bread\n\nThen I'll head home.", text);
     }
 
     [Fact]

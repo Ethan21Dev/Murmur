@@ -64,7 +64,7 @@ Style
 
 Speed (start Murmur with `$env:MURMUR_LOG_TEXT = "1"` for this part)
 - [ ] With cleanup and formatting on, say a 5-word sentence, for example "Send the report to Sam." Do it three times.
-- [ ] Say "I need to buy eggs, milk and bread." It comes out as a numbered list.
+- [ ] Say "I need to buy eggs, milk and bread. Then I'll head home." The list is numbered, with a blank line before and after it and none between the items. Try it in Notepad first: apps like Word, Outlook and Google Docs can add their own space after every line.
 - [ ] Untick cleanup and formatting, save, and say the same 5-word sentence three times.
 
 Then run:

@@ -321,6 +321,40 @@ public static partial class SpokenCleanup
     }
 
     /// <summary>
+    /// Spaces lists the way Ethan asked: one blank line between the text before a list and the
+    /// list, one between the list and the text after it, and none between the items. Only runs
+    /// of two or more list lines count as a list.
+    /// </summary>
+    public static string SpaceLists(string text)
+    {
+        if (string.IsNullOrEmpty(text) || !text.Contains('\n')) return text;
+        var lines = text.Split('\n').Select(l => l.TrimEnd()).ToList();
+        bool IsItem(int i) => i >= 0 && i < lines.Count && ListLine().IsMatch(lines[i]);
+
+        // Drop blank lines between two list items.
+        for (int i = lines.Count - 2; i > 0; i--)
+        {
+            if (lines[i].Length != 0) continue;
+            int prev = i - 1, next = i + 1;
+            while (next < lines.Count && lines[next].Length == 0) next++;
+            if (IsItem(prev) && IsItem(next)) lines.RemoveRange(i, next - i);
+        }
+
+        var output = new List<string>(lines.Count + 4);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            bool item = IsItem(i);
+            bool startsList = item && !IsItem(i - 1) && IsItem(i + 1);
+            bool endsList = item && IsItem(i - 1) && !IsItem(i + 1);
+            if (lines[i].Length == 0 && output.Count > 0 && output[^1].Length == 0) continue; // one blank line at most
+            if (startsList && output.Count > 0 && output[^1].Length != 0) output.Add("");
+            output.Add(lines[i]);
+            if (endsList && i + 1 < lines.Count && lines[i + 1].Length != 0) output.Add("");
+        }
+        return string.Join('\n', output).Trim('\n');
+    }
+
+    /// <summary>
     /// Lays out lists as the user chose: "1." numbers or "- " bullets. Only runs of two or more
     /// list lines change, so a line that merely starts with a number is left alone.
     /// </summary>
