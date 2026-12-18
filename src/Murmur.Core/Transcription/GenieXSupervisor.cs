@@ -42,6 +42,20 @@ public interface IGenieXLauncher
     IStartedServer Launch(string exePath, bool hostBufWorkaround);
 }
 
+/// <summary>How Murmur starts `geniex serve`.</summary>
+public static class GenieXLaunch
+{
+    /// <summary>
+    /// Seconds GenieX keeps the model loaded with no requests. GenieX's default
+    /// is 300, so a take after a five-minute break reloaded the model (13.4 s on
+    /// Dec 18). 24 hours keeps it loaded through a working day.
+    /// </summary>
+    public const int KeepAliveSeconds = 86400;
+
+    public static IReadOnlyList<string> Arguments { get; } =
+        ["serve", "--think=false", "--keepalive", KeepAliveSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)];
+}
+
 /// <summary>A GenieX server that Murmur started.</summary>
 public interface IStartedServer
 {

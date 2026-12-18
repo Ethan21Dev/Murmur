@@ -90,7 +90,7 @@ function Start-Server([bool]$HostBuf0) {
     $old = [Environment]::GetEnvironmentVariable('GGML_HEXAGON_HOSTBUF', 'Process')
     try {
         [Environment]::SetEnvironmentVariable('GGML_HEXAGON_HOSTBUF', $(if ($HostBuf0) { '0' } else { $null }), 'Process')
-        $startArgs = @{ FilePath = $script:Geniex; ArgumentList = 'serve --think=false'; PassThru = $true
+        $startArgs = @{ FilePath = $script:Geniex; ArgumentList = 'serve --think=false --keepalive 86400'; PassThru = $true
                    WorkingDirectory = (Split-Path $script:Geniex) }
         if ($OnWindows) { $startArgs.WindowStyle = 'Hidden' }
         $p = Start-Process @startArgs

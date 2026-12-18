@@ -222,6 +222,12 @@ public sealed class SupervisorTests
     }
 
     [Fact]
+    public void GenieX_is_asked_to_keep_the_model_loaded_for_a_day()
+    {
+        Assert.Equal(["serve", "--think=false", "--keepalive", "86400"], GenieXLaunch.Arguments);
+    }
+
+    [Fact]
     public void Locator_prefers_the_configured_path_then_path_then_usual_places()
     {
         var env = new Dictionary<string, string?> { ["PATH"] = "/a;/b".Replace(';', Path.PathSeparator), ["LOCALAPPDATA"] = "/local" };
