@@ -110,10 +110,10 @@ Unit tests for the text pipeline, vocabulary/corrections and GenieX client (mock
   - [x] Shell code written and tested in the cloud (Dec 18): `src/Murmur.Core` (settings store, hotkey engine, overlay state, dictation flow with a stand-in pipeline) and `src/Murmur.App` (WPF tray, low-level keyboard hook, overlay, settings window, single instance, start at login). 76 unit tests pass; the app builds for win-arm64.
   - [x] Laptop test guide: `docs/M2-shell-test.md` (Dec 18).
   - [x] Laptop check on the XPS 13 (Dec 18): Ethan ran the app and was happy with how it works ("I like the way that it works"). He didn't report the checklist line by line, so the hotkey and overlay criteria in section 4 are rechecked with real dictation in M3. One unit test failed on Windows only (time zone in the test clock); fixed.
-- [ ] M3: Recording + GenieX client + insert with clipboard restore.
+- [x] M3: Recording + GenieX client + insert with clipboard restore. Merged Dec 18 (PR #3).
   - [x] Code written and tested in the cloud (Dec 18): audio conversion to 16 kHz mono WAV, silence check, splitting of long takes, GenieX client (loopback only, no proxy, timeouts), GenieX start and model warm-up at launch, dictation pipeline; in the app, WASAPI microphone capture (NAudio 3.3.0), paste with clipboard restore, microphone picker and GenieX status. 126 unit tests pass; the app builds for win-arm64.
   - [x] Laptop test guide: `docs/M3-dictation-test.md` (Dec 18).
-  - [ ] Laptop check on the XPS 13: dictation into an editor, a browser and a terminal; clipboard restored; speed.
+  - [x] Laptop check on the XPS 13 (Dec 18): GenieX loaded at start (about 13 s), three takes pasted, release to text 870, 960 and 936 ms (model 700 to 868 ms, microphone stop 72 to 207 ms), 48 kHz stereo mic converted fine. Ethan said "Merge and start M4". He didn't report the checklist line by line (apps, clipboard restore, long take, error cases), so those section 4 boxes stay open and are rechecked in M4's laptop check. Speed is under 1 s but tight; M4 logs each step's time.
 - [ ] M4: Vocabulary, corrections, cleanup toggle (fillers and self-corrections), plain/message styles.
 - [ ] M5: Error handling, offline test, installer and guides. Also: warn and offer a GenieX restart when it runs without GGML_HEXAGON_HOSTBUF=0, and confirm NPU use from GenieX logs (moved from M3, Dec 18).
 
