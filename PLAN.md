@@ -51,11 +51,11 @@ Later (v1.1+), confirmed Dec 17:
 - [ ] Insert: done when text lands at the cursor and the previous clipboard is restored.
 - [ ] Overlay: done when idle, recording, processing, success and error states each show clearly.
 - [ ] Vocabulary/corrections: done when a custom term and a whole-word rule apply even with model cleanup off.
-- [ ] GenieX client: done when "GenieX isn't running", timeout and NPU load failure each show an actionable message and the app recovers.
-- [ ] Offline: done when a full dictation works with Wi-Fi off.
+- [ ] GenieX client: done when "GenieX isn't running", timeout and NPU load failure each show an actionable message and the app recovers. (Dec 18: GenieX stopped and restarted on the laptop; timeout and NPU load failure covered by unit tests only, since they can't be caused on purpose.)
+- [x] Offline (Ethan, Dec 18: "Offline worked"): done when a full dictation works with Wi-Fi off.
 - [ ] Cleanup: done when "um" and "uh" are removed, and a sentence like "Send it Tuesday, no, Wednesday" comes out as "Send it Wednesday"; with cleanup off, both come through as spoken.
 - [ ] Formatting: done when a spoken list of three items comes out as a bullet list.
-- [ ] Speed: done when a five-word sentence shows up in under 1 second after key release.
+- [x] Speed (Dec 18, 0.5.0 log: short takes 551 ms and 879 ms release to text; longer takes about 1.2 s): done when a five-word sentence shows up in under 1 second after key release.
 
 ## 5. User flows and UI
 Main flow: press hotkey → overlay shows Recording with level → release → Processing → text inserted → Success, overlay fades. Tray menu: Pause dictation, Settings, Quit. Settings: hotkey + mode, microphone, style, vocabulary, correction rules, cleanup toggle, start at login, launch GenieX automatically, model name. Overlay and icons are original (small pill at bottom center above the taskbar, confirmed Dec 17).
@@ -125,13 +125,14 @@ Unit tests for the text pipeline, vocabulary/corrections and GenieX client (mock
   - [x] Keep the model loaded (Dec 18, Ethan: "Build the keepalive fix"): GenieX unloads the model after 300 s idle by default, so a take after a break reloaded it (13.4 s). Murmur now starts GenieX with `--keepalive 86400` (24 hours). v0.4.5, 266 unit tests pass.
   - [x] Laptop test guide: `docs/M4-text-test.md` (Dec 18).
   - [x] Laptop use on the XPS 13 (Dec 18): fillers, self-corrections and numbered lists work in Ethan's takes, list spacing as he asked, 0.4.5 first take 1.27 s release to text. The checklist lines not reported one by one (other apps, clipboard restore, vocabulary and a rule with cleanup off, Message style) moved to the M5 laptop check.
-- [ ] M5: Error handling, offline test, installer and guides. Also: confirm NPU use from GenieX logs (moved from M3, Dec 18). (The HOSTBUF warning was dropped Dec 18; see change log.)
+- [x] M5: Error handling, offline test, installer and guides. Merged Dec 18 (PR #5) at Ethan's word ("Offline worked, merge"); the open lines below stay open. Also: confirm NPU use from GenieX logs (moved from M3, Dec 18). (The HOSTBUF warning was dropped Dec 18; see change log.)
   - [x] Code written and tested in the cloud (Dec 18): actionable messages for GenieX not running, not found, start and load timeouts, missing model, NPU load failure, CPU fallback and take timeouts; a 30-second watch that restarts a GenieX Murmur started if it closes and notices a GenieX that appears; the hotkey says at once when GenieX has a problem; tray items Restart GenieX and Open logs folder; GenieX's output in `logs\geniex.log` and the NPU check after each model load (Settings "Runs on", tray "(NPU)"); start at sign-in as an MSIX startup task when installed. v0.5.0, 296 unit tests pass; the app builds for win-arm64.
   - [x] Laptop check of the NPU line (Dec 18): "not confirmed" at GenieX log level info; Ethan's debug run showed "ggml-hex: Hexagon Arch version v73" and "device 0: HTP0". At his word ("Build it"), GenieX's log is debug by default, Murmur logs when the check finds no NPU lines, and notes once if geniex.log passes 20 MB. v0.5.1, 301 unit tests pass.
   - [x] Installer tooling (Dec 18): `tools/installer/Build-Msix.ps1`, manifest, icons and 19 script tests; self-contained win-arm64 publish checked in the cloud. Packing, signing and installing run on the laptop.
   - [x] Guides (Dec 18): `docs/setup.md`, `docs/model-download.md`, `docs/troubleshooting.md`, `tools/installer/README.md`.
   - [x] Laptop test guide: `docs/M5-test.md` (Dec 18).
-  - [ ] Laptop check on the XPS 13: NPU line, error and recovery cases, offline dictation, and the M3/M4 lines still open.
+  - [x] Laptop check on the XPS 13 (Dec 18): "Runs on: NPU (Hexagon v73)", silent takes not sent, Restart GenieX from the tray, GenieX stopped by hand and restarted by Murmur in about 17 s, and a dictation with Wi-Fi off (Ethan: "Offline worked").
+  - [ ] Still open, after the merge (docs/M5-test.md section 5): dictation in Dia and Windows Terminal, toggle mode, clipboard restore, cleanup on/off phrases, a spoken list, vocabulary and a correction rule with cleanup off, Message style.
   - [ ] Installer built, signed and installed on the XPS 13. Signing adds a certificate Windows trusts, so it waits for Ethan's decision.
 
 ## 14. Risks and open questions
