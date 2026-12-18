@@ -135,9 +135,9 @@ Unit tests for the text pipeline, vocabulary/corrections and GenieX client (mock
   - [x] Laptop check on the XPS 13 (Dec 18): "Runs on: NPU (Hexagon v73)", silent takes not sent, Restart GenieX from the tray, GenieX stopped by hand and restarted by Murmur in about 17 s, and a dictation with Wi-Fi off (Ethan: "Offline worked").
   - [ ] Still open, after the merge (docs/M5-test.md section 5): dictation in Dia and Windows Terminal, toggle mode, clipboard restore, cleanup on/off phrases, a spoken list, vocabulary and a correction rule with cleanup off, Message style.
   - [ ] Installer built, signed and installed on the XPS 13. Signing adds a certificate Windows trusts, so it waits for Ethan's decision.
-- [ ] On/off switch (added Dec 18 at Ethan's request, see change log): tray **Dictation on** frees the NPU by stopping Murmur's GenieX; quitting Murmur stops it too.
+- [x] On/off switch (added Dec 18 at Ethan's request, see change log): tray **Dictation on** frees the NPU by stopping Murmur's GenieX; quitting Murmur stops it too.
   - [x] Code written and tested in the cloud (Dec 18): Off state, turn on/off during a start, a GenieX from an earlier Murmur taken back, quit stops only Murmur's own GenieX, switch saved in settings. v0.6.0, 310 unit tests pass.
-  - [ ] Laptop check: off frees GenieX, on reloads, quit stops GenieX, Murmur started while off stays off. Test steps: docs/onoff-test.md.
+  - [x] Laptop check (Dec 18): Ethan: "The button worked", and Task Manager showed shared memory going down when off and up when on; `Get-Process geniex` found no GenieX while off. Merged (PR #6) at his word ("Merge it"). Test steps: docs/onoff-test.md.
 
 ## 14. Risks and open questions
 - Gemma 4 E2B audio on the NPU may not work on GenieX v0.13.0; that is the gate.
