@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using Murmur.App.Native;
+using Murmur.Core.Transcription;
 
 namespace Murmur.App;
 
@@ -41,12 +42,15 @@ internal sealed class TrayIcon : IDisposable
     public event Action? SettingsRequested;
     public event Action? QuitRequested;
 
-    /// <summary>Updates the tooltip, menu header and icon.</summary>
-    public void Update(string hotkeyText, bool paused)
+    /// <summary>Updates the tooltip, menu header and icon. The icon is teal only when dictation is ready.</summary>
+    public void Update(string hotkeyText, bool paused, SpeechState speech)
     {
         if (_pause.Checked != paused) _pause.Checked = paused;
-        _icon.Icon = paused ? _pausedIcon : _readyIcon;
-        var line = paused ? "Murmur: paused" : $"Murmur: hold {hotkeyText} to dictate";
+        _icon.Icon = !paused && speech.IsReady ? _readyIcon : _pausedIcon;
+        var line = paused ? "Murmur: paused"
+            : speech.IsReady ? $"Murmur: hold {hotkeyText} to dictate"
+            : speech.IsBusy ? $"Murmur: {speech.Message}..."
+            : $"Murmur: {speech.Message}";
         _status.Text = line;
         // NotifyIcon.Text is limited to 127 characters.
         _icon.Text = line.Length > 127 ? line[..127] : line;

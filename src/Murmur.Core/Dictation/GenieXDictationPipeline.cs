@@ -20,10 +20,18 @@ public interface IAudioRecorder
     Task CancelAsync();
 }
 
+public enum InsertOutcome
+{
+    /// <summary>Pasted at the cursor.</summary>
+    Pasted,
+    /// <summary>Left on the clipboard for the user to paste, because pasting wasn't safe.</summary>
+    CopiedOnly,
+}
+
 /// <summary>Puts text at the cursor of the app in front.</summary>
 public interface ITextInserter
 {
-    Task InsertAsync(string text, CancellationToken ct);
+    Task<InsertOutcome> InsertAsync(string text, CancellationToken ct);
 }
 
 /// <summary>
@@ -38,14 +46,14 @@ public sealed class GenieXDictationPipeline : IDictationPipeline
     private readonly ITextInserter _inserter;
     private readonly Func<bool> _isWarm;
     private readonly Action<string> _log;
-    private readonly Action? _serverMissing;
+    private readonly Func<bool>? _serverMissing;
 
     /// <param name="transcriber">Current client; settings can change between takes.</param>
     /// <param name="isWarm">True once the model has been loaded, which allows a short timeout.</param>
     /// <param name="log">Timings and errors. Never given dictated text.</param>
-    /// <param name="serverMissing">Called when GenieX isn't running, so it can be started again.</param>
+    /// <param name="serverMissing">Called when GenieX isn't running; returns true if it is being started again.</param>
     public GenieXDictationPipeline(IAudioRecorder recorder, Func<ITranscriber> transcriber, ITextInserter inserter,
-        Func<bool> isWarm, Action<string>? log = null, Action? serverMissing = null)
+        Func<bool> isWarm, Action<string>? log = null, Func<bool>? serverMissing = null)
     {
         _recorder = recorder;
         _transcriber = transcriber;
@@ -92,9 +100,8 @@ public sealed class GenieXDictationPipeline : IDictationPipeline
         catch (GenieXException ex)
         {
             _log($"Take {seconds:0.0} s: GenieX {ex.Kind}: {ex.Detail}");
-            if (ex.Kind == GenieXError.NotRunning && _serverMissing is not null)
+            if (ex.Kind == GenieXError.NotRunning && _serverMissing?.Invoke() == true)
             {
-                _serverMissing();
                 throw new DictationException("GenieX isn't running; Murmur is starting it. Try again in a moment", ex);
             }
             throw new DictationException(ex.Message, ex);
@@ -108,8 +115,10 @@ public sealed class GenieXDictationPipeline : IDictationPipeline
             return new DictationResult("", "Didn't catch any words");
         }
 
-        await _inserter.InsertAsync(text, ct).ConfigureAwait(true);
-        _log($"Take {seconds:0.0} s, {parts.Count} clip(s), {text.Length} chars: stop {stopMs} ms, model {modelMs} ms, release to text {sw.ElapsedMilliseconds} ms");
-        return new DictationResult(text);
+        var outcome = await _inserter.InsertAsync(text, ct).ConfigureAwait(true);
+        _log($"Take {seconds:0.0} s, {parts.Count} clip(s), {text.Length} chars, {outcome}: stop {stopMs} ms, model {modelMs} ms, release to text {sw.ElapsedMilliseconds} ms");
+        return outcome == InsertOutcome.Pasted
+            ? new DictationResult(text)
+            : new DictationResult(text, "Copied. Press Ctrl+V to paste");
     }
 }

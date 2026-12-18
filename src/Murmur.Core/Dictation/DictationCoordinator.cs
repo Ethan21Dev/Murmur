@@ -3,14 +3,14 @@ using Murmur.Core.Overlay;
 
 namespace Murmur.Core.Dictation;
 
-/// <summary>
-/// The part of a dictation that happens after the hotkey: record, transcribe,
-/// insert. M2 ships <see cref="ShellCheckPipeline"/>, which only exercises the
-/// overlay; M3 replaces it with the recorder, GenieX client and inserter.
-/// </summary>
 /// <summary>What a finished take produced. OverlayText overrides the default success wording.</summary>
 public sealed record DictationResult(string Text, string? OverlayText = null);
 
+/// <summary>
+/// The part of a dictation that happens after the hotkey: record, transcribe,
+/// insert. The app uses <see cref="GenieXDictationPipeline"/>;
+/// <see cref="ShellCheckPipeline"/> only drives the overlay, for tests.
+/// </summary>
 public interface IDictationPipeline
 {
     /// <summary>Starts capturing audio. Level reports 0..1 while recording.</summary>
@@ -121,7 +121,7 @@ public sealed class DictationCoordinator
 }
 
 /// <summary>
-/// M2 stand-in for the real pipeline: no microphone and no typing. It shows a
+/// Stand-in for the real pipeline (used in M2 and in tests): no microphone and no typing. It shows a
 /// moving level while the hotkey is held, then "Processing" briefly, then
 /// success, so the hotkey and overlay can be checked on the laptop.
 /// </summary>

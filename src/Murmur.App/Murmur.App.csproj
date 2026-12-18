@@ -19,12 +19,14 @@
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <RootNamespace>Murmur.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <Product>Murmur</Product>
     <!-- Lets the cloud build check this project on Linux; it changes nothing on Windows. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Murmur.Core\Murmur.Core.csproj" />
+    <!-- WASAPI microphone capture. Managed COM interop, so it runs on ARM64. -->
+    <PackageReference Include="NAudio.Wasapi" Version="3.3.0" />
   </ItemGroup>
 </Project>

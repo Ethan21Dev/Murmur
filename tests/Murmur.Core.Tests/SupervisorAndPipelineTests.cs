@@ -41,7 +41,8 @@ internal sealed class FakeRecorder(float[] take) : IAudioRecorder
 internal sealed class FakeInserter : ITextInserter
 {
     public List<string> Inserted { get; } = [];
-    public Task InsertAsync(string text, CancellationToken ct) { Inserted.Add(text); return Task.CompletedTask; }
+    public InsertOutcome Outcome { get; set; } = InsertOutcome.Pasted;
+    public Task<InsertOutcome> InsertAsync(string text, CancellationToken ct) { Inserted.Add(text); return Task.FromResult(Outcome); }
 }
 
 public sealed class SupervisorTests
@@ -133,7 +134,7 @@ public sealed class PipelineTests
 {
     private static float[] Speech(double seconds) => AudioTests.Sine(220, seconds, amp: 0.2f);
 
-    private static (GenieXDictationPipeline P, FakeServer S, FakeInserter I) New(float[] take, bool warm = true, Action? missing = null)
+    private static (GenieXDictationPipeline P, FakeServer S, FakeInserter I) New(float[] take, bool warm = true, Func<bool>? missing = null)
     {
         var s = new FakeServer { Answer = _ => "Hello there." };
         var i = new FakeInserter();
@@ -201,6 +202,24 @@ public sealed class PipelineTests
         Assert.True(asked);
         Assert.Contains("starting it", ex.Message);
         Assert.Empty(i.Inserted);
+    }
+
+    [Fact]
+    public async Task Missing_server_that_may_not_be_started_says_so()
+    {
+        var (p, s, _) = New(Speech(1), missing: () => false);
+        s.Throw = new GenieXException(GenieXError.NotRunning, "GenieX isn't running. Start it, or let Murmur start it in Settings");
+        var ex = await Assert.ThrowsAsync<DictationException>(() => p.FinishAsync(default));
+        Assert.Equal("GenieX isn't running. Start it, or let Murmur start it in Settings", ex.Message);
+    }
+
+    [Fact]
+    public async Task Text_left_on_the_clipboard_says_how_to_paste()
+    {
+        var (p, _, i) = New(Speech(1));
+        i.Outcome = InsertOutcome.CopiedOnly;
+        var r = await p.FinishAsync(default);
+        Assert.Equal("Copied. Press Ctrl+V to paste", r.OverlayText);
     }
 
     [Fact]

@@ -34,7 +34,7 @@ public class OverlayControllerTests
         var t = new ManualTime();
         var o = new OverlayController(t);
         o.ShowError("GenieX isn't running");
-        t.Advance(3000); o.Tick();
+        t.Advance(5000); o.Tick();
         Assert.Equal(OverlayState.Error, o.Current.State);
         Assert.Equal("GenieX isn't running", o.Current.Text);
         t.Advance(1000); o.Tick();
