@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Windows shell: tray icon, overlay, settings window, keyboard hook.
+       Built natively for Windows on ARM (the Snapdragon laptop). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-arm64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <UseWPF>true</UseWPF>
+    <!-- Only for the tray icon (NotifyIcon). -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- WPF and WinForms share type names; this project spells out its usings. -->
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>Murmur</AssemblyName>
+    <!-- LibraryImport (source-generated P/Invoke) needs this. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- WFO0003 is the WinForms advice to set DPI in code; this is a WPF app,
+         where per-monitor DPI belongs in the manifest. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <RootNamespace>Murmur.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>0.2.0</Version>
+    <Product>Murmur</Product>
+    <!-- Lets the cloud build check this project on Linux; it changes nothing on Windows. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Murmur.Core\Murmur.Core.csproj" />
+  </ItemGroup>
+</Project>

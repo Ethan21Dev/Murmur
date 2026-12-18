@@ -1,0 +1,6 @@
+<Application x:Class="Murmur.App.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             ShutdownMode="OnExplicitShutdown">
+    <!-- No StartupUri: Murmur lives in the tray; App.xaml.cs builds the windows. -->
+</Application>

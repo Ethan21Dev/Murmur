@@ -65,7 +65,7 @@ Default hotkey: hold Alt + the backtick/tilde key (` ~, left of 1) (changed Dec 
 Components: Hotkey service (low-level keyboard hook) → Recorder (WASAPI capture to temp WAV in app-data) → GenieX client (HTTP to 127.0.0.1:18181, optional process launcher with `GGML_HEXAGON_HOSTBUF=0`, log watcher) → Text pipeline (prompt style, then deterministic vocabulary/corrections) → Inserter (clipboard save, paste, restore) → UI (overlay, tray, settings). One audio-capable model does transcription plus light cleanup in a single request.
 
 ## 7. Tech stack
-- .NET 9 built natively for win-arm64 (confirmed Dec 17).
+- .NET 10 (LTS) built natively for win-arm64 (confirmed Dec 17 as .NET 9; moved to .NET 10 on Dec 18 because .NET 9 support ended Nov 10, 2026, see change log).
 - WPF for tray, overlay and settings (confirmed Dec 17).
 - Audio capture: NAudio (WASAPI) (confirmed Dec 17), confirm it runs on ARM64.
 - GenieX v0.13.0 on the laptop; model `google/gemma-4-E2B-it-qat-q4_0-gguf`.
@@ -106,6 +106,9 @@ Unit tests for the text pipeline, vocabulary/corrections and GenieX client (mock
     - Dec 18 mic run (-Record, Ethan's own voice, -ServerMode UseExisting on the server the TTS run started): server transcript exact (WER 0), CLI on the NPU (HTP0, v73), warm release-to-text median 630 ms (613 to 648; prompt+audio 233 ms, generation 205 ms), CLI cold run about 22.4 s. It printed FAIL from the old CLI scoring ("encoding..." spinner lines), and Server on NPU UNKNOWN plus a HOSTBUF warning because it could not see the running server's log; that server was the one the TTS run started with HOSTBUF=0, whose log showed the HTP0 session. Both fixed below.
     - Cold load is about 10 s, so M2/M3 must load and warm the model when Murmur starts at login, before the first dictation.
 - [ ] M2: Shell: tray, single instance, settings, hotkey, overlay.
+  - [x] Shell code written and tested in the cloud (Dec 18): `src/Murmur.Core` (settings store, hotkey engine, overlay state, dictation flow with a stand-in pipeline) and `src/Murmur.App` (WPF tray, low-level keyboard hook, overlay, settings window, single instance, start at login). 76 unit tests pass; the app builds for win-arm64.
+  - [x] Laptop test guide: `docs/M2-shell-test.md` (Dec 18).
+  - [ ] Laptop check on the XPS 13 (hotkey in editor, browser and terminal; overlay states; tray; settings; single instance).
 - [ ] M3: Recording + GenieX client + insert with clipboard restore.
 - [ ] M4: Vocabulary, corrections, cleanup toggle, plain/message styles.
 - [ ] M5: Error handling, offline test, installer and guides.
@@ -133,3 +136,7 @@ All v1 acceptance criteria pass on the XPS 13 with Wi-Fi off, the app reports th
 - Dec 17: M1 test sentence is "What is the weather today", a question on purpose, so the gate also catches the model answering instead of transcribing (risk in section 14).
 - Dec 18: Gate verdict now rests on the server path (CLI on NPU, server transcript, server on NPU). The CLI transcript is info only (WARN, not FAIL), since Murmur talks to the server. CLI output is cleaned of spinner frames and carriage-return redraws before scoring. /v1/models names with a :Q4_0 suffix no longer trigger a warning. No scope change.
 - Dec 18: A server the gate starts is recorded (pid, start time, HOSTBUF, log files) in %LOCALAPPDATA%\Murmur\npu-gate\server-state.json, so a later -ServerMode UseExisting run checks its NPU log and HOSTBUF instead of reporting UNKNOWN/WARN. CLI spinner lines such as "encoding..." are dropped before scoring, and NPU evidence lines are trimmed to the ggml-hex part. M1 marked passed on the server path. No scope change.
+- Dec 18: Tech stack moved from .NET 9 to .NET 10 (LTS). .NET 9 reached end of support on Nov 10, 2026, so building v1 on it would ship without security fixes. Same WPF and win-arm64 plan; no scope change.
+- Dec 18: M2 hotkey details, ASSUMED: Esc while recording cancels the take, and in hold mode a tap shorter than 250 ms is ignored. When the hotkey fires while Alt or Win is held, Murmur sends an unassigned key (0xE8) so releasing Alt doesn't open the app's menu bar. The ` key-up is swallowed even if Alt is released first.
+- Dec 18: M2 overlay shows on the primary monitor's work area, ASSUMED. Multi-monitor placement can follow later.
+- Dec 18: Start at login uses the per-user Run registry key (HKCU) until the MSIX installer in M5, which will switch to an MSIX startup task. Settings that later milestones use (style, cleanup, model, launch GenieX) are saved in M2 but not acted on yet; microphone, vocabulary and corrections UI come in M3 and M4. No scope change.

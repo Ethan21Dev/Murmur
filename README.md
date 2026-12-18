@@ -4,3 +4,20 @@ Local push-to-talk voice dictation for Windows on Snapdragon. Hold a hotkey, spe
 
 - Plan and progress: [PLAN.md](PLAN.md)
 - Milestone 1, the NPU audio gate: [tools/npu-gate/README.md](tools/npu-gate/README.md)
+- Milestone 2, shell test on the laptop: [docs/M2-shell-test.md](docs/M2-shell-test.md)
+
+## Build and run
+
+Needs the .NET 10 SDK on Windows 11 ARM64.
+
+```powershell
+dotnet test
+dotnet run --project src\Murmur.App
+```
+
+## Layout
+
+- `src/Murmur.Core`: settings, hotkey engine, overlay state and the dictation flow, with no Windows dependencies, so it is unit tested anywhere.
+- `src/Murmur.App`: the WPF app (tray, keyboard hook, overlay, settings window), built for win-arm64.
+- `tests/Murmur.Core.Tests`: xUnit tests for the core library.
+- `tools/npu-gate`: the milestone 1 NPU gate script.
