@@ -110,18 +110,29 @@ public sealed class GenieXSupervisor
     private readonly object _gate = new();
     private Task _running = Task.CompletedTask;
     private readonly Func<string, string?> _readLog;
+    private readonly Func<string, long?> _logLength;
     private IStartedServer? _started;
     private bool _startedWithWorkaround;
     private int _npuReads;
+    private bool _bigLogNoted;
+
+    /// <summary>
+    /// GenieX's log runs at debug level, the level that shows the NPU lines (Ethan's
+    /// Dec 18 run: about 54 KB after start and a few takes). Past this size Murmur
+    /// notes it once in its own log, so the level can be lowered if debug turns out costly.
+    /// </summary>
+    public const long BigLogBytes = 20L * 1024 * 1024;
 
     /// <param name="readLog">Reads GenieX's log file; null when it can't be read. Defaults to the file system.</param>
+    /// <param name="logLength">Size of GenieX's log file in bytes; null when it can't be read. Defaults to the file system.</param>
     public GenieXSupervisor(IGenieXLauncher launcher, TimeProvider? time = null, Action<string>? log = null,
-        Func<string, string?>? readLog = null)
+        Func<string, string?>? readLog = null, Func<string, long?>? logLength = null)
     {
         _launcher = launcher;
         _time = time ?? TimeProvider.System;
         _log = log ?? (_ => { });
         _readLog = readLog ?? ReadLogFile;
+        _logLength = logLength ?? (path => File.Exists(path) ? new FileInfo(path).Length : null);
     }
 
     /// <summary>What GenieX's log showed about the NPU, after the last model load.</summary>
@@ -293,7 +304,8 @@ public sealed class GenieXSupervisor
                 Set(SpeechStatus.NotRunning, SpeechMessages.Stopped);
                 return true;
             }
-            if (State.IsReady && Npu.Kind == ComputeKind.Unknown && _started is not null && _npuReads < 5)
+            NoteBigLog();
+            if (State.IsReady && Npu.Kind == ComputeKind.Unknown && _started is not null && _npuReads < NpuReadTries)
             {
                 // GenieX may write its NPU lines a little after the first answer.
                 var before = Npu.Kind;
@@ -311,6 +323,21 @@ public sealed class GenieXSupervisor
             || System.Text.RegularExpressions.Regex.IsMatch(d, @"model.{0,40}(not (found|downloaded|available|installed))|no such model|unknown model|pull",
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase));
 
+    /// <summary>How many times the log is read for NPU lines after a model load: once at once, then on the 30-second checks.</summary>
+    public const int NpuReadTries = 5;
+
+    private void NoteBigLog()
+    {
+        if (_bigLogNoted || _started?.LogPath is not { } path) return;
+        long? size;
+        try { size = _logLength(path); }
+        catch (Exception) { return; }
+        if (size is not > BigLogBytes) return;
+        _bigLogNoted = true;
+        _log($"GenieX's log is {size.Value / (1024 * 1024)} MB ({path}). It is replaced each time Murmur starts GenieX; " +
+             "if it keeps growing this fast, start Murmur with MURMUR_GENIEX_LOG=info.");
+    }
+
     private void ReadNpu()
     {
         _npuReads++;
@@ -320,13 +347,16 @@ public sealed class GenieXSupervisor
         try { text = _readLog(path); }
         catch (Exception ex) { _log("Reading GenieX's log failed: " + ex.Message); text = null; }
         var check = NpuEvidence.Read(text);
-        if (check.Kind != Npu.Kind || check.Arch != Npu.Arch)
+        // Also say so when nothing was found, on the first read after a load and on the last try.
+        bool unknownWorthSaying = check.Kind == ComputeKind.Unknown && (_npuReads == 1 || _npuReads == NpuReadTries);
+        if (check.Kind != Npu.Kind || check.Arch != Npu.Arch || unknownWorthSaying)
         {
             _log(check.Kind switch
             {
                 ComputeKind.Npu => "GenieX log shows the NPU: " + string.Join(" | ", check.Evidence.Take(3)),
                 ComputeKind.Cpu => "GenieX log shows an NPU problem: " + string.Join(" | ", check.Problems.Take(3)),
-                _ => "GenieX log doesn't show NPU lines yet (" + (text is null ? "no log" : $"{text.Length} chars read") + ")",
+                _ => (_npuReads >= NpuReadTries ? "GenieX log still doesn't show NPU lines, so the NPU is not confirmed (" : "GenieX log doesn't show NPU lines yet (")
+                     + (text is null ? "no log" : $"{text.Length} chars read") + ")",
             });
         }
         Npu = check;
@@ -360,6 +390,7 @@ public sealed class GenieXSupervisor
             started = _launcher.Launch(exe, workaround);
             _started = started;
             _startedWithWorkaround = workaround;
+            _bigLogNoted = false;
         }
         var start = _time.GetTimestamp();
         while (_time.GetElapsedTime(start) < StartTimeout)
@@ -435,4 +466,14 @@ public static class GenieXCommand
                 throw new ArgumentException($"GenieX argument \"{a}\" has a character cmd.exe would treat specially.", nameof(arguments));
         return $"\"{exePath}\" {string.Join(' ', arguments)} > \"{logPath}\" 2>&1";
     }
+}
+
+/// <summary>The GENIEX_LOG level Murmur gives the GenieX it starts.</summary>
+public static class GenieXLogLevel
+{
+    /// <summary>
+    /// GenieX prints its Hexagon/HTP lines only at debug (Dec 18 on the XPS 13: none at info),
+    /// and Murmur needs them to show that the model runs on the NPU.
+    /// </summary>
+    public const string Default = "debug";
 }

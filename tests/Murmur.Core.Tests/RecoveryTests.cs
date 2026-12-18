@@ -247,6 +247,64 @@ public sealed class RecoveryTests
     }
 }
 
+public sealed class GenieXLogTests
+{
+    private const string NpuLog = "ggml-hex: Hexagon Arch version v73, DMA64 disabled";
+
+    [Fact]
+    public void Geniex_is_started_at_debug_so_the_npu_lines_show() =>
+        Assert.Equal("debug", GenieXLogLevel.Default);
+
+    [Fact]
+    public void The_line_geniex_wrote_on_the_laptop_confirms_the_npu()
+    {
+        // From Ethan's debug run, Dec 18.
+        var c = NpuEvidence.Read("Dec 18 14:45:58.163 DBG go\\ml.go:271 [ML] [plugins/llama_cpp/src/plugin.cpp:83:ggml_to_geniex_log] ggml-hex: Hexagon Arch version v73, DMA64 disabled\n"
+            + "Dec 18 14:45:58.163 DBG go\\ml.go:271 [ML] [plugins/llama_cpp/src/plugin.cpp:83:ggml_to_geniex_log] ggml-hex: device 0: HTP0 (phys=0, virt=0, domain=cdsp:3)");
+        Assert.Equal(ComputeKind.Npu, c.Kind);
+        Assert.Equal("NPU (Hexagon v73)", c.Label);
+    }
+
+    [Fact]
+    public async Task No_npu_lines_is_written_to_the_log_on_the_first_and_last_try()
+    {
+        var lines = new List<string>();
+        var sup = new GenieXSupervisor(new FakeLauncher("geniex.exe"), log: lines.Add, readLog: _ => "srv listening")
+        { PollInterval = TimeSpan.FromMilliseconds(5) };
+        await sup.EnsureReadyAsync(new FakeServer { UpAfterChecks = n => n >= 2 }, new MurmurSettings());
+        Assert.Single(lines, l => l.StartsWith("GenieX log doesn't show NPU lines yet"));
+        for (int i = 0; i < 10; i++) sup.NeedsCheck();
+        Assert.Single(lines, l => l.StartsWith("GenieX log still doesn't show NPU lines"));
+        Assert.Equal(2, lines.Count(l => l.Contains("NPU lines")));
+    }
+
+    [Fact]
+    public async Task A_big_geniex_log_is_noted_once()
+    {
+        var lines = new List<string>();
+        long size = 1000;
+        var sup = new GenieXSupervisor(new FakeLauncher("geniex.exe"), log: lines.Add, readLog: _ => NpuLog, logLength: _ => size)
+        { PollInterval = TimeSpan.FromMilliseconds(5) };
+        await sup.EnsureReadyAsync(new FakeServer { UpAfterChecks = n => n >= 2 }, new MurmurSettings());
+        sup.NeedsCheck();
+        Assert.DoesNotContain(lines, l => l.Contains("MB"));
+        size = GenieXSupervisor.BigLogBytes + 1;
+        sup.NeedsCheck();
+        sup.NeedsCheck();
+        Assert.Single(lines, l => l.StartsWith("GenieX's log is 20 MB"));
+    }
+
+    [Fact]
+    public async Task A_geniex_started_outside_murmur_has_no_log_to_measure()
+    {
+        bool asked = false;
+        var sup = new GenieXSupervisor(new FakeLauncher("geniex.exe"), logLength: _ => { asked = true; return long.MaxValue; });
+        await sup.EnsureReadyAsync(new FakeServer(), new MurmurSettings());
+        sup.NeedsCheck();
+        Assert.False(asked);
+    }
+}
+
 public sealed class CannotStartTests
 {
     private sealed class CountingPipeline : IDictationPipeline

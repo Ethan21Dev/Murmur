@@ -31,15 +31,16 @@ Settings shows **Runs on:** once the model is loaded:
 
 - **NPU (Hexagon v73)**: GenieX's log shows the Hexagon NPU in use.
 - **CPU, not the NPU**: GenieX's log shows an NPU error or a CPU fallback. See the table above.
-- **not confirmed**: Murmur didn't find NPU lines in the log. Either GenieX was started outside Murmur (Murmur can't see that log), or GenieX doesn't print them at the default log level. To check, quit Murmur and start it with a more detailed GenieX log:
+- **not confirmed**: Murmur didn't find NPU lines in the log. Usually GenieX was started outside Murmur, so Murmur can't see its log. Stop it and let Murmur start it: `Stop-Process -Name geniex`, then tray > **Restart GenieX**.
 
-  ```powershell
-  Stop-Process -Name geniex -ErrorAction SilentlyContinue
-  $env:MURMUR_GENIEX_LOG = "debug"
-  dotnet run --project src\Murmur.App -c Release
-  ```
+Murmur starts GenieX with its log at debug level, because GenieX prints the Hexagon lines only at that level (at info there were none). On the XPS 13 the debug log was about 54 KB after a start and a few dictations, and Murmur replaces it every time it starts GenieX. If `murmur.log` ever says "GenieX's log is 20 MB", GenieX is logging more than expected; you can start Murmur with a quieter GenieX log for that session:
 
-  Then look in `geniex.log` for lines like `ggml-hex: allocating new session: HTP0`. Close that PowerShell window afterwards; the setting lasts only for it.
+```powershell
+$env:MURMUR_GENIEX_LOG = "info"
+dotnet run --project src\Murmur.App -c Release
+```
+
+The NPU check then shows "not confirmed", because the Hexagon lines aren't printed.
 
 ## Slow dictation
 

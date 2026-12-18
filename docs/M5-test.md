@@ -9,7 +9,7 @@ Milestone 5 makes Murmur say what's wrong and recover by itself where it can:
 - **Installer:** `tools\installer\Build-Msix.ps1` builds an ARM64 MSIX. Signing and installing it wait for your decision; see [tools/installer/README.md](../tools/installer/README.md).
 - **Guides:** [setup.md](setup.md), [model-download.md](model-download.md), [troubleshooting.md](troubleshooting.md).
 
-The code was written and unit tested in the cloud (296 tests, plus 19 installer script tests). Everything below runs on the XPS 13.
+The code was written and unit tested in the cloud (301 tests, plus 19 installer script tests). Everything below runs on the XPS 13.
 
 ## 1. Get the code
 
@@ -31,21 +31,13 @@ All tests should pass. Stopping GenieX first lets Murmur start it, so Murmur can
 - [ ] Once the icon is teal, hover over it: the tooltip ends with "(NPU)".
 - [ ] Settings shows "Runs on: NPU (Hexagon v73)" under the GenieX fields.
 
-If it says "not confirmed", GenieX may print its NPU lines only at a more detailed log level. Quit Murmur and run:
-
-```powershell
-Stop-Process -Name geniex -ErrorAction SilentlyContinue
-$env:MURMUR_GENIEX_LOG = "debug"
-dotnet run --project src\Murmur.App -c Release
-```
-
-Then tell me what Settings shows, so I can set the right default.
+Since 0.5.1 Murmur starts GenieX with its log at debug level, the level where GenieX prints the Hexagon lines (your Dec 18 run showed none at info). If it still says "not confirmed", paste the lines of `murmur.log` that start with "GenieX log".
 
 ## 3. Errors and recovery
 
 - [ ] **Cancel:** hold Alt + `, say a few words, press Esc before letting go. The pill disappears and nothing is typed.
 - [ ] **Silence:** hold Alt + ` for a second without speaking. The pill says "Didn't hear anything".
-- [ ] **GenieX closes:** in PowerShell run `Stop-Process -Name geniex`. Within 30 seconds the tray turns grey, then teal again. The next dictation works.
+- [ ] **GenieX closes:** in PowerShell run `Stop-Process -Name geniex`. Within 30 seconds the tray turns grey, then teal again, and `murmur.log` shows "The GenieX Murmur started has exited", then "Started GenieX". The next dictation works.
 - [ ] **Restart GenieX:** tray > Restart GenieX. The tray goes grey, then teal, and dictation works.
 - [ ] **GenieX not running, auto-start off:** in Settings untick "Start GenieX automatically if it isn't running" and Save. Run `Stop-Process -Name geniex` and wait until the icon turns grey (up to 30 seconds). Press Alt + `: the pill says at once that GenieX isn't running and how to fix it, without recording. Tick the box again and Save: Murmur starts GenieX and the tray turns teal.
 - [ ] **Microphone blocked:** turn off Settings > Privacy & security > Microphone > "Let desktop apps access your microphone", then dictate. The pill says Windows is blocking the microphone. Turn it back on.

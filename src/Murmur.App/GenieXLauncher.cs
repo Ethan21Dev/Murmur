@@ -14,8 +14,9 @@ namespace Murmur.App;
 ///
 /// GenieX's output goes to %LocalAppData%\Murmur\logs\geniex.log through cmd.exe,
 /// so Murmur can read the NPU lines (M5) and nothing ties GenieX to Murmur's own
-/// process: a pipe would break when Murmur quits. The log level is info, or
-/// MURMUR_GENIEX_LOG (for example debug) when that is set.
+/// process: a pipe would break when Murmur quits. The log level is debug, the
+/// level that shows the Hexagon lines (Ethan's Dec 18 run: about 54 KB after
+/// start and a few takes), or MURMUR_GENIEX_LOG (for example info) when that is set.
 /// </summary>
 internal sealed class GenieXLauncher : IGenieXLauncher
 {
@@ -27,7 +28,7 @@ internal sealed class GenieXLauncher : IGenieXLauncher
     public IStartedServer Launch(string exePath, bool hostBufWorkaround)
     {
         var logPath = PrepareLog();
-        string level = Environment.GetEnvironmentVariable("MURMUR_GENIEX_LOG") is { Length: > 0 } l ? l : "info";
+        string level = Environment.GetEnvironmentVariable("MURMUR_GENIEX_LOG") is { Length: > 0 } l ? l : GenieXLogLevel.Default;
         var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"))
         {
             UseShellExecute = false,

@@ -48,7 +48,7 @@ Right-click the icon for **Pause dictation**, **Settings**, **Restart GenieX**, 
 
 ## Is it on the NPU?
 
-When Murmur starts GenieX itself, it reads GenieX's log after the model loads. The tray tooltip then says "(NPU)", and Settings shows **Runs on: NPU (Hexagon v73)**. If GenieX fell back to the CPU, the tray says so and dictation is slow; see [troubleshooting.md](troubleshooting.md). If GenieX was already running when Murmur started, Murmur can't see its log and shows "not confirmed".
+When Murmur starts GenieX itself, it keeps GenieX's log at debug level (the level that shows the NPU lines) and reads it after the model loads. The tray tooltip then says "(NPU)", and Settings shows **Runs on: NPU (Hexagon v73)**. If GenieX fell back to the CPU, the tray says so and dictation is slow; see [troubleshooting.md](troubleshooting.md). If GenieX was already running when Murmur started, Murmur can't see its log and shows "not confirmed".
 
 ## Offline
 
