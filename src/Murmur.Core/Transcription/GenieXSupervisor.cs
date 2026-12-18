@@ -107,7 +107,7 @@ public interface IStartedServer
 /// Gets GenieX ready before the first dictation: starts the server when it
 /// isn't running (if allowed), then sends a short silent clip so the model is
 /// loaded on the NPU. A cold load took about 10 s in the M1 gate.
-/// Murmur starts GenieX without GGML_HEXAGON_HOSTBUF=0, which Ethan's Dec 18
+/// Murmur starts GenieX without GGML_HEXAGON_HOSTBUF=0, which a Dec 18
 /// speed test showed reads audio about 35% faster with the same words. If a
 /// server started that way won't start, or fails a request, Murmur restarts it
 /// with HOSTBUF=0 for the rest of the session and says so in the log.
@@ -127,8 +127,8 @@ public sealed class GenieXSupervisor
     private bool _bigLogNoted;
 
     /// <summary>
-    /// GenieX's log runs at debug level, the level that shows the NPU lines (Ethan's
-    /// Dec 18 run: about 54 KB after start and a few takes). Past this size Murmur
+    /// GenieX's log runs at debug level, the level that shows the NPU lines (a Dec 18
+    /// test run: about 54 KB after start and a few takes). Past this size Murmur
     /// notes it once in its own log, so the level can be lowered if debug turns out costly.
     /// </summary>
     public const long BigLogBytes = 20L * 1024 * 1024;
@@ -520,7 +520,7 @@ public static class GeniexLocator
         {
             yield return Path.Combine(local, "Programs", "GenieX", "geniex.exe");
             yield return Path.Combine(local, "GenieX", "geniex.exe");
-            // Where the GenieX v0.13.0 installer put it on the XPS 13 (Dec 18).
+            // Where the GenieX v0.13.0 installer put it on the test laptop (Dec 18).
             yield return Path.Combine(local, "GenieX CLI", "geniex.exe");
             yield return Path.Combine(local, "Programs", "GenieX CLI", "geniex.exe");
         }
@@ -558,7 +558,7 @@ public static class GenieXCommand
 public static class GenieXLogLevel
 {
     /// <summary>
-    /// GenieX prints its Hexagon/HTP lines only at debug (Dec 18 on the XPS 13: none at info),
+    /// GenieX prints its Hexagon/HTP lines only at debug (Dec 18 on the test laptop: none at info),
     /// and Murmur needs them to show that the model runs on the NPU.
     /// </summary>
     public const string Default = "debug";

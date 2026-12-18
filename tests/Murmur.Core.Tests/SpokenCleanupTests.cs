@@ -10,7 +10,7 @@ public sealed class SelfCorrectionTests
     private static string Fix(string s) => SpokenCleanup.ApplySelfCorrections(s, out _);
 
     [Theory]
-    // Ethan's checklist phrase, with the punctuation a model is likely to give it.
+    // The checklist phrase, with the punctuation a model is likely to give it.
     [InlineData("Send it Tuesday, no, Wednesday.", "Send it Wednesday.")]
     [InlineData("Send it Tuesday, no Wednesday.", "Send it Wednesday.")]
     [InlineData("Send it Tuesday. No, Wednesday.", "Send it Wednesday.")]
@@ -57,7 +57,7 @@ public sealed class ListTests
     private static string List(string s) => SpokenCleanup.MakeLists(s, out _);
 
     [Theory]
-    // Ethan's checklist phrase.
+    // The checklist phrase.
     [InlineData("I need to buy eggs, milk and bread.", "I need to buy:\n- eggs\n- milk\n- bread")]
     [InlineData("I need to buy eggs, milk, and bread.", "I need to buy:\n- eggs\n- milk\n- bread")]
     [InlineData("Pack the tent, two sleeping bags and the stove.", "Pack:\n- the tent\n- two sleeping bags\n- the stove")]
@@ -166,7 +166,7 @@ public sealed class FallbackPipelineTests
     [Fact]
     public async Task Ethans_pasted_shape_comes_out_as_he_wants()
     {
-        // What Ethan got on Dec 18 (blank lines after the lead-in and between items), and what he asked for.
+        // What came out on Dec 18 (blank lines after the lead-in and between items), and the spacing wanted.
         var model = "I need to buy:\r\n\r\n   \r\n\r\n1. eggs\r\n\r\n2. milk\r\n\r\n3. honey\r\n\r\n4. butter";
         var (text, _) = await Run(model, new MurmurSettings());
         Assert.Equal("I need to buy:\n\n1. eggs\n2. milk\n3. honey\n4. butter", text);

@@ -43,8 +43,8 @@ It 'normalises case and punctuation' {
     Assert-Equal 'weather' $w[3]
 }
 It 'keeps apostrophes inside words' {
-    $w = Get-NormalizedWords "It's Ethan's 'quoted' day"
-    Assert-Equal "it's" $w[0]; Assert-Equal "ethan's" $w[1]; Assert-Equal 'quoted' $w[2]
+    $w = Get-NormalizedWords "It's Sam's 'quoted' day"
+    Assert-Equal "it's" $w[0]; Assert-Equal "sam's" $w[1]; Assert-Equal 'quoted' $w[2]
 }
 It 'empty text gives no words' { Assert-Equal 0 (Get-NormalizedWords '').Count }
 It 'perfect transcript scores 1' {

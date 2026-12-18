@@ -2,7 +2,7 @@
 
 Milestone 2 is the app's shell: tray icon, single instance, settings, the global hotkey and the overlay. There is no recording or typing yet; that is milestone 3. When the hotkey works, the overlay shows "Listening", then "Transcribing", then "Hotkey works", and nothing is typed.
 
-The code was written and unit tested in the cloud (76 tests). Everything below needs the XPS 13, because a keyboard hook, a tray icon and an overlay can't run there.
+The code was written and unit tested in the cloud (76 tests). Everything below needs the laptop, because a keyboard hook, a tray icon and an overlay can't run there.
 
 ## 1. Install the .NET 10 SDK (once)
 

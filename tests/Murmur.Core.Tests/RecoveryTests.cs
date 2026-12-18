@@ -7,7 +7,7 @@ namespace Murmur.Core.Tests;
 
 public sealed class NpuEvidenceTests
 {
-    // Lines in the shape the M1 gate saw on the XPS 13 (Dec 18).
+    // Lines in the shape the M1 gate saw on the test laptop (Dec 18).
     private const string NpuLog = """
         ggml-hex: Hexagon backend (experimental) : allocating new registry : ndev 1
         ggml-hex: Hexagon Arch version v73
@@ -258,7 +258,7 @@ public sealed class GenieXLogTests
     [Fact]
     public void The_line_geniex_wrote_on_the_laptop_confirms_the_npu()
     {
-        // From Ethan's debug run, Dec 18.
+        // From a debug run on the test laptop, Dec 18.
         var c = NpuEvidence.Read("Dec 18 14:45:58.163 DBG go\\ml.go:271 [ML] [plugins/llama_cpp/src/plugin.cpp:83:ggml_to_geniex_log] ggml-hex: Hexagon Arch version v73, DMA64 disabled\n"
             + "Dec 18 14:45:58.163 DBG go\\ml.go:271 [ML] [plugins/llama_cpp/src/plugin.cpp:83:ggml_to_geniex_log] ggml-hex: device 0: HTP0 (phys=0, virt=0, domain=cdsp:3)");
         Assert.Equal(ComputeKind.Npu, c.Kind);

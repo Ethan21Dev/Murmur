@@ -321,7 +321,7 @@ public static partial class SpokenCleanup
     }
 
     /// <summary>
-    /// Spaces lists the way Ethan asked: one blank line between the text before a list and the
+    /// Spaces lists: one blank line between the text before a list and the
     /// list, one between the list and the text after it, and none between the items. Only runs
     /// of two or more list lines count as a list.
     /// </summary>

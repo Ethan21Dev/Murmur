@@ -31,7 +31,7 @@ public sealed record NpuCheck(ComputeKind Kind, string? Arch, IReadOnlyList<stri
 /// Reads GenieX / llama.cpp log text and decides whether the model is on the
 /// Hexagon NPU. Same lines as the M1 gate (tools/npu-gate/NpuGate.psm1), which
 /// found "allocating new session: HTP0" and "Hexagon Arch version v73" on the
-/// XPS 13. Murmur only reads lines that match these patterns.
+/// test laptop. Murmur only reads lines that match these patterns.
 /// </summary>
 public static class NpuEvidence
 {
