@@ -1,0 +1,22 @@
+# GenieX speed test
+
+Checks two things that decide how fast Murmur can paste:
+
+- **Writing speed:** how many milliseconds GenieX takes for each token it writes. On Dec 18 this was about 58 ms (17 tokens a second), the biggest part of each take.
+- **Prompt reuse:** whether GenieX skips re-reading Murmur's instructions when the next request starts the same way.
+
+It measures both with GenieX started the way Murmur starts it (`GGML_HEXAGON_HOSTBUF=0`), then without that setting, and then starts GenieX again the way Murmur runs it, even if a step fails. It also saves `geniex serve --help` so other server options can be checked. It only talks to GenieX on this laptop and changes no settings.
+
+## Run it
+
+1. Quit Murmur (tray icon > Quit Murmur). Murmur starts GenieX by itself, which would get in the way.
+2. In PowerShell:
+
+```powershell
+cd C:\Users\EthanA\murmur
+powershell -ExecutionPolicy Bypass -File .\tools\speed-test\Invoke-SpeedTest.ps1
+```
+
+It takes about two minutes, most of it loading the model twice. Paste back the lines between "PASTE FROM HERE" and "PASTE TO HERE", and the file `geniex-serve-help-....txt` it names (or its first 60 lines).
+
+`-NoRestart` measures the running server only, without restarting it.

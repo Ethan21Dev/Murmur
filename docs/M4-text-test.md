@@ -9,9 +9,9 @@ Milestone 4 shapes the text before it's pasted:
 - **Correction rules** swap whole words for what you want typed. They work even with cleanup off.
 - **Style**: Plain, or Message, which drops the final full stop of a one-sentence message.
 
-For speed, Murmur sends the model only the speech: the quiet before your first word and after your last is cut (0.3 s and 0.4 s are kept), and pauses longer than 0.8 s are shortened. When you let go of the keys, Murmur takes the audio at once and closes the microphone in the background.
+For speed, Murmur sends the model only the speech: the quiet before your first word and after your last is cut (0.3 s and 0.4 s are kept), and pauses longer than 0.8 s are shortened. When you let go of the keys, Murmur takes the audio at once, already converted to 16 kHz mono while you spoke, and closes the microphone in the background.
 
-The code was written and unit tested in the cloud (245 tests). How well the model follows the cleanup and formatting instructions can only be checked on the XPS 13.
+The code was written and unit tested in the cloud (258 tests). To check how fast GenieX itself writes, see `tools/speed-test/README.md`. How well the model follows the cleanup and formatting instructions can only be checked on the XPS 13.
 
 ## 1. Get the code
 
