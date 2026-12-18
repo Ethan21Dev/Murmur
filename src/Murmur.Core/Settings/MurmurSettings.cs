@@ -11,6 +11,14 @@ public enum DictationStyle
     Message,
 }
 
+public enum ListStyle
+{
+    /// <summary>"1. eggs", "2. milk".</summary>
+    Numbered,
+    /// <summary>"- eggs", "- milk".</summary>
+    Bulleted,
+}
+
 /// <summary>
 /// Everything the user can change, saved as JSON in %AppData%\Murmur\settings.json.
 /// New fields must get a safe default so older files still load.
@@ -35,8 +43,15 @@ public sealed class MurmurSettings
     [JsonConverter(typeof(JsonStringEnumConverter<DictationStyle>))]
     public DictationStyle Style { get; set; } = DictationStyle.Plain;
 
-    /// <summary>Filler-word cleanup and smart formatting in the model request (used from M3/M4).</summary>
+    /// <summary>Leave out filler words and keep only what was meant after a self-correction (in the model request).</summary>
     public bool CleanupEnabled { get; set; } = true;
+
+    /// <summary>Spoken lists become bullet or numbered lists; long dictation gets paragraphs (in the model request).</summary>
+    public bool FormattingEnabled { get; set; } = true;
+
+    /// <summary>How lists come out when formatting is on.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter<ListStyle>))]
+    public ListStyle ListStyle { get; set; } = ListStyle.Numbered;
 
     /// <summary>Start Murmur when you sign in to Windows, so the model stays warm.</summary>
     public bool StartAtLogin { get; set; } = true;
@@ -55,10 +70,10 @@ public sealed class MurmurSettings
     /// <summary>GenieX server. Must be a loopback address: nothing leaves the laptop.</summary>
     public string ServerUrl { get; set; } = DefaultServerUrl;
 
-    /// <summary>Custom words and names (used from M4).</summary>
+    /// <summary>Custom words and names: sent to the model, and odd spellings fixed after it.</summary>
     public List<string> Vocabulary { get; set; } = [];
 
-    /// <summary>Whole-word replacements (used from M4).</summary>
+    /// <summary>Whole-word replacements, applied after the model in list order.</summary>
     public List<CorrectionRule> Corrections { get; set; } = [];
 
     public Hotkey GetHotkey() =>
@@ -72,6 +87,8 @@ public sealed class MurmurSettings
         MicrophoneId = MicrophoneId,
         Style = Style,
         CleanupEnabled = CleanupEnabled,
+        FormattingEnabled = FormattingEnabled,
+        ListStyle = ListStyle,
         StartAtLogin = StartAtLogin,
         StartAtLoginAsked = StartAtLoginAsked,
         LaunchGenieX = LaunchGenieX,
@@ -83,4 +100,5 @@ public sealed class MurmurSettings
     };
 }
 
+/// <summary>Replace the whole words <paramref name="From"/> with <paramref name="To"/>; an empty To removes them.</summary>
 public sealed record CorrectionRule(string From, string To);

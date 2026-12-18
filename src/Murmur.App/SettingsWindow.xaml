@@ -1,7 +1,7 @@
 <Window x:Class="Murmur.App.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Murmur settings" Width="500" SizeToContent="Height"
+        Title="Murmur settings" Width="520" SizeToContent="Height"
         ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13">
     <Window.Resources>
@@ -19,7 +19,10 @@
             <Setter Property="Margin" Value="0,4" />
         </Style>
     </Window.Resources>
-    <StackPanel Margin="20,6,20,18">
+    <StackPanel Margin="14,12,14,18">
+      <TabControl x:Name="Tabs">
+       <TabItem Header="General">
+        <StackPanel Margin="8,0,8,8">
         <TextBlock Style="{StaticResource Heading}" Text="Hotkey" />
         <DockPanel>
             <Button x:Name="ChangeHotkey" DockPanel.Dock="Right" Content="Change..." Padding="12,3" Margin="8,0,0,0" Click="ChangeHotkey_Click" />
@@ -36,17 +39,6 @@
         <TextBlock Style="{StaticResource Heading}" Text="Microphone" />
         <ComboBox x:Name="MicBox" DisplayMemberPath="Name" />
         <TextBlock Style="{StaticResource Hint}" Text="Murmur opens the microphone only while you hold the hotkey." />
-
-        <TextBlock Style="{StaticResource Heading}" Text="Text" />
-        <DockPanel>
-            <TextBlock Text="Style" VerticalAlignment="Center" Width="60" />
-            <ComboBox x:Name="StyleBox" Width="160" HorizontalAlignment="Left">
-                <ComboBoxItem Content="Plain" Tag="Plain" />
-                <ComboBoxItem Content="Message" Tag="Message" />
-            </ComboBox>
-        </DockPanel>
-        <CheckBox x:Name="CleanupBox" Content="Remove filler words and format lists" Margin="0,8,0,4" />
-        <TextBlock Style="{StaticResource Hint}" Text="Style and cleanup take effect in milestone 4, with vocabulary and correction rules. For now Murmur types what it hears." />
 
         <TextBlock Style="{StaticResource Heading}" Text="Startup and GenieX" />
         <CheckBox x:Name="StartAtLoginBox" Content="Start Murmur when I sign in to Windows" />
@@ -71,6 +63,42 @@
         </Grid>
         <TextBlock Style="{StaticResource Hint}" Text="The address must be on this computer (127.0.0.1 or localhost). Leave geniex.exe empty and Murmur looks for it." />
         <TextBlock x:Name="SpeechStatusText" Style="{StaticResource Hint}" Margin="0,6,0,0" />
+        </StackPanel>
+       </TabItem>
+       <TabItem Header="Text">
+        <StackPanel Margin="8,0,8,8">
+        <TextBlock Style="{StaticResource Heading}" Text="How the text comes out" />
+        <DockPanel>
+            <TextBlock Text="Style" VerticalAlignment="Center" Width="60" />
+            <ComboBox x:Name="StyleBox" Width="200" HorizontalAlignment="Left">
+                <ComboBoxItem Content="Plain" Tag="Plain" />
+                <ComboBoxItem Content="Message (no final full stop)" Tag="Message" />
+            </ComboBox>
+        </DockPanel>
+        <CheckBox x:Name="CleanupBox" Content="Remove filler words and keep what I meant when I correct myself" Margin="0,10,0,4" />
+        <TextBlock Style="{StaticResource Hint}" Margin="20,0,0,4" Text="Drops um, uh and the like. &quot;Send it Tuesday, no, Wednesday&quot; becomes &quot;Send it Wednesday.&quot;" />
+        <CheckBox x:Name="FormattingBox" Content="Format lists and paragraphs" />
+        <TextBlock Style="{StaticResource Hint}" Margin="20,0,0,4" Text="Three or more spoken items become a list, one per line. Turn this off if you dictate into a terminal, where a line break can run a command." />
+        <DockPanel Margin="20,0,0,4">
+            <TextBlock Text="Lists" VerticalAlignment="Center" Width="40" />
+            <ComboBox x:Name="ListStyleBox" Width="160" HorizontalAlignment="Left">
+                <ComboBoxItem Content="Numbered (1. 2. 3.)" Tag="Numbered" />
+                <ComboBoxItem Content="Bulleted (- )" Tag="Bulleted" />
+            </ComboBox>
+        </DockPanel>
+
+        <TextBlock Style="{StaticResource Heading}" Text="Vocabulary" />
+        <TextBox x:Name="VocabularyBox" AcceptsReturn="True" TextWrapping="NoWrap" Height="90"
+                 VerticalScrollBarVisibility="Auto" Padding="4,3" />
+        <TextBlock Style="{StaticResource Hint}" Text="One word or name per line, spelled the way you want it, for example GenieX. Murmur tells the model about them, and fixes spacing and capitals of words like GenieX or iPhone even with cleanup off." />
+
+        <TextBlock Style="{StaticResource Heading}" Text="Correction rules" />
+        <TextBox x:Name="CorrectionsBox" AcceptsReturn="True" TextWrapping="NoWrap" Height="90"
+                 VerticalScrollBarVisibility="Auto" Padding="4,3" FontFamily="Cascadia Mono, Consolas" />
+        <TextBlock Style="{StaticResource Hint}" Text="One rule per line: heard words =&gt; what to type, for example murmer =&gt; Murmur. Whole words only, any capitals. Nothing after the arrow removes the words. Rules always apply, after the model." />
+        </StackPanel>
+       </TabItem>
+      </TabControl>
 
         <TextBlock x:Name="ErrorText" Foreground="#FFB00020" TextWrapping="Wrap" Margin="0,12,0,0" Visibility="Collapsed" />
 

@@ -32,7 +32,7 @@ public sealed class GenieXException(GenieXError kind, string message, string? de
 public interface ITranscriber
 {
     /// <summary>Transcribes one WAV clip. Throws <see cref="GenieXException"/> on a server problem.</summary>
-    Task<string> TranscribeAsync(byte[] wav, double seconds, TimeSpan timeout, CancellationToken ct);
+    Task<TranscriptReply> TranscribeAsync(byte[] wav, double seconds, TranscriptPrompt prompt, TimeSpan timeout, CancellationToken ct);
 }
 
 /// <summary>
@@ -75,9 +75,9 @@ public sealed class GenieXClient : IGenieXServer, IDisposable
         }
     }
 
-    public async Task<string> TranscribeAsync(byte[] wav, double seconds, TimeSpan timeout, CancellationToken ct)
+    public async Task<TranscriptReply> TranscribeAsync(byte[] wav, double seconds, TranscriptPrompt prompt, TimeSpan timeout, CancellationToken ct)
     {
-        var json = TranscriptRequest.BuildJson(_model, wav, seconds);
+        var json = TranscriptRequest.BuildJson(_model, wav, seconds, prompt);
         using var content = new StringContent(json, Encoding.UTF8);
         content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
 
@@ -116,7 +116,7 @@ public sealed class GenieXClient : IGenieXServer, IDisposable
             }
             try
             {
-                return TranscriptRequest.ParseReply(body);
+                return TranscriptRequest.ParseFullReply(body);
             }
             catch (JsonException ex)
             {

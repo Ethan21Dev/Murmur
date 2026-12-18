@@ -12,22 +12,45 @@ internal sealed class FakeServer : IGenieXServer
     public Exception? Throw { get; set; }
     public int UpChecks { get; private set; }
     public List<(int WavBytes, double Seconds, TimeSpan Timeout)> Calls { get; } = [];
+    public List<TranscriptPrompt> Prompts { get; } = [];
+    public int? PromptTokens { get; set; }
 
     public Task<bool> IsUpAsync(CancellationToken ct) => Task.FromResult(UpAfterChecks(++UpChecks));
 
-    public Task<string> TranscribeAsync(byte[] wav, double seconds, TimeSpan timeout, CancellationToken ct)
+    public Task<TranscriptReply> TranscribeAsync(byte[] wav, double seconds, TranscriptPrompt prompt, TimeSpan timeout, CancellationToken ct)
     {
         Calls.Add((wav.Length, seconds, timeout));
+        Prompts.Add(prompt);
         if (Throw is not null) throw Throw;
-        return Task.FromResult(Answer(wav));
+        return Task.FromResult(new TranscriptReply(Answer(wav), PromptTokens, PromptTokens is null ? null : 5));
     }
 }
 
 internal sealed class FakeLauncher(string? found) : IGenieXLauncher
 {
     public List<string> Launched { get; } = [];
+    public List<bool> Workaround { get; } = [];
+    public List<FakeStarted> Started { get; } = [];
+    /// <summary>Given the launch number (1, 2...) and the workaround flag: true if that GenieX exits at once.</summary>
+    public Func<int, bool, bool> ExitsAtOnce { get; set; } = (_, _) => false;
+    public Action<int, bool>? OnLaunch { get; set; }
     public string? Find(string? configuredPath) => found;
-    public void Launch(string exePath) => Launched.Add(exePath);
+    public IStartedServer Launch(string exePath, bool hostBufWorkaround)
+    {
+        Launched.Add(exePath);
+        Workaround.Add(hostBufWorkaround);
+        var s = new FakeStarted { HasExited = ExitsAtOnce(Launched.Count, hostBufWorkaround) };
+        Started.Add(s);
+        OnLaunch?.Invoke(Launched.Count, hostBufWorkaround);
+        return s;
+    }
+}
+
+internal sealed class FakeStarted : IStartedServer
+{
+    public bool HasExited { get; set; }
+    public bool Stopped { get; private set; }
+    public void Stop() { Stopped = true; HasExited = true; }
 }
 
 internal sealed class FakeRecorder(float[] take) : IAudioRecorder
@@ -117,6 +140,94 @@ public sealed class SupervisorTests
     }
 
     [Fact]
+    public async Task GenieX_is_started_without_the_hostbuf_workaround()
+    {
+        var server = new FakeServer { UpAfterChecks = n => n >= 3 };
+        var l = new FakeLauncher("geniex.exe");
+        var sup = New(l);
+        await sup.EnsureReadyAsync(server, new MurmurSettings());
+        Assert.Equal([false], l.Workaround);
+        Assert.False(sup.UsesHostBufWorkaround);
+        Assert.True(sup.CanFallBack);
+        Assert.True(sup.State.IsReady);
+    }
+
+    [Fact]
+    public async Task GenieX_that_exits_without_the_workaround_is_restarted_with_it()
+    {
+        var log = new List<string>();
+        bool up = false;
+        var server = new FakeServer { UpAfterChecks = _ => up };
+        var l = new FakeLauncher("geniex.exe")
+        {
+            ExitsAtOnce = (_, workaround) => !workaround,
+            OnLaunch = (_, workaround) => up = workaround,
+        };
+        var sup = new GenieXSupervisor(l, log: log.Add) { PollInterval = TimeSpan.FromMilliseconds(5), StartTimeout = TimeSpan.FromMilliseconds(300) };
+        await sup.EnsureReadyAsync(server, new MurmurSettings());
+        Assert.Equal([false, true], l.Workaround);
+        Assert.True(l.Started[0].Stopped);
+        Assert.True(sup.UsesHostBufWorkaround);
+        Assert.False(sup.CanFallBack);
+        Assert.True(sup.State.IsReady);
+        Assert.Contains(log, m => m.Contains("Restarting it with GGML_HEXAGON_HOSTBUF=0"));
+    }
+
+    [Fact]
+    public async Task Warm_up_error_without_the_workaround_restarts_with_it()
+    {
+        var log = new List<string>();
+        bool up = false;
+        var l = new FakeLauncher("geniex.exe") { OnLaunch = (_, _) => up = true };
+        var server = new FakeServer
+        {
+            UpAfterChecks = _ => up,
+            Throw = new GenieXException(GenieXError.ServerError, "GenieX returned an error (500); see the log", "500"),
+        };
+        l.OnLaunch = (n, workaround) => { up = true; if (workaround) server.Throw = null; };
+        var sup = new GenieXSupervisor(l, log: log.Add) { PollInterval = TimeSpan.FromMilliseconds(5), StartTimeout = TimeSpan.FromMilliseconds(300) };
+        await sup.EnsureReadyAsync(server, new MurmurSettings());
+        Assert.Equal([false, true], l.Workaround);
+        Assert.True(sup.State.IsReady);
+        Assert.Equal(2, server.Calls.Count);
+        Assert.Contains(log, m => m.Contains("warm-up failed"));
+    }
+
+    [Fact]
+    public async Task Server_already_running_is_never_restarted_for_the_workaround()
+    {
+        var sup = New(new FakeLauncher("geniex.exe"));
+        var server = new FakeServer { Throw = new GenieXException(GenieXError.ServerError, "GenieX returned an error (500); see the log") };
+        await sup.EnsureReadyAsync(server, new MurmurSettings());
+        Assert.Equal(SpeechStatus.Failed, sup.State.Status);
+        Assert.False(sup.CanFallBack);
+        Assert.False(sup.FallBack("test"));
+    }
+
+    [Fact]
+    public async Task Failed_take_falls_back_once_and_the_next_start_uses_the_workaround()
+    {
+        bool up = false;
+        var l = new FakeLauncher("geniex.exe") { OnLaunch = (_, _) => up = true };
+        var server = new FakeServer { UpAfterChecks = _ => up };
+        var sup = New(l);
+        await sup.EnsureReadyAsync(server, new MurmurSettings());
+        up = false;
+        Assert.True(sup.FallBack("a take failed"));
+        Assert.True(l.Started[0].Stopped);
+        Assert.False(sup.FallBack("again"));
+        await sup.EnsureReadyAsync(server, new MurmurSettings());
+        Assert.Equal([false, true], l.Workaround);
+        Assert.True(sup.State.IsReady);
+    }
+
+    [Fact]
+    public void GenieX_is_asked_to_keep_the_model_loaded_for_a_day()
+    {
+        Assert.Equal(["serve", "--think=false", "--keepalive", "86400"], GenieXLaunch.Arguments);
+    }
+
+    [Fact]
     public void Locator_prefers_the_configured_path_then_path_then_usual_places()
     {
         var env = new Dictionary<string, string?> { ["PATH"] = "/a;/b".Replace(';', Path.PathSeparator), ["LOCALAPPDATA"] = "/local" };
@@ -202,6 +313,30 @@ public sealed class PipelineTests
         Assert.True(asked);
         Assert.Contains("starting it", ex.Message);
         Assert.Empty(i.Inserted);
+    }
+
+    [Fact]
+    public async Task Server_error_asks_for_the_safer_restart_first()
+    {
+        GenieXException? seen = null;
+        var s = new FakeServer { Throw = new GenieXException(GenieXError.ServerError, "GenieX returned an error (500); see the log", "500") };
+        var p = new GenieXDictationPipeline(new FakeRecorder(Speech(1)), () => s, new FakeInserter(), () => true,
+            serverFailed: e => { seen = e; return true; });
+        var ex = await Assert.ThrowsAsync<DictationException>(() => p.FinishAsync(default));
+        Assert.Same(s.Throw, seen);
+        Assert.Contains("restarting it", ex.Message);
+    }
+
+    [Fact]
+    public async Task Timeout_never_triggers_the_safer_restart()
+    {
+        bool asked = false;
+        var s = new FakeServer { Throw = new GenieXException(GenieXError.Timeout, "GenieX took too long") };
+        var p = new GenieXDictationPipeline(new FakeRecorder(Speech(1)), () => s, new FakeInserter(), () => true,
+            serverFailed: _ => asked = true);
+        var ex = await Assert.ThrowsAsync<DictationException>(() => p.FinishAsync(default));
+        Assert.False(asked);
+        Assert.Equal("GenieX took too long", ex.Message);
     }
 
     [Fact]
