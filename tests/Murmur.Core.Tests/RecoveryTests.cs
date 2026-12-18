@@ -357,10 +357,10 @@ public sealed class GenieXCommandTests
     [Fact]
     public void Paths_with_spaces_are_quoted_and_output_goes_to_the_log()
     {
-        var line = GenieXCommand.Line(@"C:\Users\EthanA\AppData\Local\GenieX CLI\geniex.exe", GenieXLaunch.Arguments,
-            @"C:\Users\EthanA\AppData\Local\Murmur\logs\geniex.log");
-        Assert.Equal("\"C:\\Users\\EthanA\\AppData\\Local\\GenieX CLI\\geniex.exe\" serve --think=false --keepalive 86400 " +
-            "> \"C:\\Users\\EthanA\\AppData\\Local\\Murmur\\logs\\geniex.log\" 2>&1", line);
+        var line = GenieXCommand.Line(@"C:\Users\User\AppData\Local\GenieX CLI\geniex.exe", GenieXLaunch.Arguments,
+            @"C:\Users\User\AppData\Local\Murmur\logs\geniex.log");
+        Assert.Equal("\"C:\\Users\\User\\AppData\\Local\\GenieX CLI\\geniex.exe\" serve --think=false --keepalive 86400 " +
+            "> \"C:\\Users\\User\\AppData\\Local\\Murmur\\logs\\geniex.log\" 2>&1", line);
     }
 
     [Theory]

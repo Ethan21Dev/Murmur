@@ -14,7 +14,7 @@ It measures all three with GenieX started with `GGML_HEXAGON_HOSTBUF=0` (how Mur
 2. In PowerShell:
 
 ```powershell
-cd C:\Users\EthanA\murmur
+cd $HOME\murmur
 powershell -ExecutionPolicy Bypass -File .\tools\speed-test\Invoke-SpeedTest.ps1
 ```
 

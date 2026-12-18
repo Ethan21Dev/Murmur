@@ -18,7 +18,7 @@ The code was written and unit tested in the cloud (258 tests). To check how fast
 Quit the Murmur that's running now (tray icon > Quit Murmur), then in PowerShell:
 
 ```powershell
-cd C:\Users\EthanA\murmur
+cd $HOME\murmur
 git checkout claude/murmur-m1-9lv8il
 git pull
 dotnet test

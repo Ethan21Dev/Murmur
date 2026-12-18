@@ -16,7 +16,7 @@ The code was written and unit tested in the cloud (301 tests, plus 19 installer 
 Quit Murmur (tray icon > Quit Murmur), then in PowerShell:
 
 ```powershell
-cd C:\Users\EthanA\murmur
+cd $HOME\murmur
 git checkout claude/murmur-m1-9lv8il
 git pull
 dotnet test

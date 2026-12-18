@@ -10,7 +10,7 @@ Murmur says what's wrong in the pill at the bottom of the screen, in the tray ic
 | Message | What it means | What to do |
 | --- | --- | --- |
 | GenieX isn't running. Start it, or turn on "Start GenieX automatically" in Settings. | Nothing answers at 127.0.0.1:18181 and Murmur may not start GenieX. | Tick **Start GenieX automatically** in Settings, or start `geniex serve` yourself. Murmur checks again every 30 seconds and when you press the hotkey. |
-| Murmur couldn't find geniex.exe. Install GenieX, or set where it is in Settings. | `geniex.exe` isn't on PATH or in the usual folders. | Set the **geniex.exe** path in Settings, for example `C:\Users\EthanA\AppData\Local\GenieX CLI\geniex.exe`. |
+| Murmur couldn't find geniex.exe. Install GenieX, or set where it is in Settings. | `geniex.exe` isn't on PATH or in the usual folders. | Set the **geniex.exe** path in Settings, for example `%LocalAppData%\GenieX CLI\geniex.exe`. |
 | GenieX didn't start within 120 seconds. | GenieX started but never answered. | Tray > **Restart GenieX**. If it happens again, look at the end of `geniex.log`. |
 | The speech model didn't load within 180 seconds. | GenieX is up but loading the model took too long. | Tray > **Restart GenieX**. The first load after a reboot takes about 10 to 15 seconds, so three minutes means something is stuck. |
 | GenieX doesn't have the speech model yet. | GenieX said it doesn't know the model. | Run `geniex pull google/gemma-4-E2B-it-qat-q4_0-gguf` (see [model-download.md](model-download.md)), then **Restart GenieX**. |
