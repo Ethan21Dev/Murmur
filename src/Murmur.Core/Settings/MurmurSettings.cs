@@ -59,6 +59,12 @@ public sealed class MurmurSettings
     /// <summary>Set once the first-run "start at login?" question has been answered.</summary>
     public bool StartAtLoginAsked { get; set; }
 
+    /// <summary>
+    /// Dictation on or off, from the tray. Off stops the GenieX Murmur started, so the NPU and
+    /// memory are free for other models; Murmur remembers it across restarts.
+    /// </summary>
+    public bool DictationOn { get; set; } = true;
+
     /// <summary>Start the GenieX server if it is not running.</summary>
     public bool LaunchGenieX { get; set; } = true;
 
@@ -91,6 +97,7 @@ public sealed class MurmurSettings
         ListStyle = ListStyle,
         StartAtLogin = StartAtLogin,
         StartAtLoginAsked = StartAtLoginAsked,
+        DictationOn = DictationOn,
         LaunchGenieX = LaunchGenieX,
         GeniexPath = GeniexPath,
         Model = Model,

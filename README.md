@@ -8,6 +8,7 @@ Local push-to-talk voice dictation for Windows on Snapdragon. Hold a hotkey, spe
 - Milestone 3, dictation test on the laptop: [docs/M3-dictation-test.md](docs/M3-dictation-test.md)
 - Milestone 4, text test on the laptop: [docs/M4-text-test.md](docs/M4-text-test.md)
 - Milestone 5, errors, NPU check and offline test: [docs/M5-test.md](docs/M5-test.md)
+- On/off switch test: [docs/onoff-test.md](docs/onoff-test.md)
 - Setup: [docs/setup.md](docs/setup.md), model download: [docs/model-download.md](docs/model-download.md), troubleshooting: [docs/troubleshooting.md](docs/troubleshooting.md)
 - Installer (ARM64 MSIX): [tools/installer/README.md](tools/installer/README.md)
 

@@ -16,6 +16,8 @@ Murmur says what's wrong in the pill at the bottom of the screen, in the tray ic
 | GenieX doesn't have the speech model yet. | GenieX said it doesn't know the model. | Run `geniex pull google/gemma-4-E2B-it-qat-q4_0-gguf` (see [model-download.md](model-download.md)), then **Restart GenieX**. |
 | GenieX couldn't load the model on the NPU. | GenieX's log shows an NPU error while loading. | Tray > **Restart GenieX**. If that doesn't help, restart the laptop; the NPU driver sometimes needs it. |
 | Ready, but GenieX is using the CPU, not the NPU. | Dictation works but is slow, because GenieX's log shows a CPU fallback. | Same as above: **Restart GenieX**, then restart the laptop if needed. |
+| Dictation is off and the NPU is free. | You turned dictation off in the tray menu. | Tick **Dictation on** in the tray menu. |
+| Dictation is off, but GenieX was started outside Murmur, so it's still running and holding the model. | Murmur stops only a GenieX it started. | Close that GenieX (`Stop-Process -Name geniex`), or let Murmur start GenieX next time. |
 | GenieX stopped. Murmur is starting it again. | The GenieX that Murmur started has closed. | Nothing; Murmur starts it again within 30 seconds. |
 | GenieX didn't answer within 20 seconds. Try again; if it keeps happening, choose Restart GenieX in the tray menu | One dictation took too long. Murmur checks the model again in the background. | Try again. If it keeps happening, **Restart GenieX**. |
 | GenieX had a problem, so Murmur is restarting it. Try again in a moment | A dictation failed with a server error, so Murmur restarted GenieX the older way (with GGML_HEXAGON_HOSTBUF=0). | Wait a few seconds and try again. The log line "Restarting it with GGML_HEXAGON_HOSTBUF=0" says why. |
