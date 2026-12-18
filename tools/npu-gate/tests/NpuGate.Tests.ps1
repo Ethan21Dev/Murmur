@@ -156,6 +156,37 @@ It 'gate-started server with HOSTBUF=0 is OK' { Assert-Equal 'OK' (Get-HostbufSt
 It 'gate-started server without HOSTBUF=0 warns' { Assert-Equal 'WARN' (Get-HostbufStatus $true '1' $null $null).Status }
 It 'existing server with user env 0 is unverified' { Assert-Equal 'UNVERIFIED' (Get-HostbufStatus $false $null '0' $null).Status }
 It 'existing server with machine env 0 is unverified' { Assert-Equal 'UNVERIFIED' (Get-HostbufStatus $false $null '' '0').Status }
+It 'cli transcript drops emoji encoding frames on their own lines' {
+    $e = [char]::ConvertFromUtf32(0x1F30E); $w = [char]::ConvertFromUtf32(0x1F30F); $g = [char]::ConvertFromUtf32(0x1F30D)
+    $out = "${e}encoding...`n${w}encoding...`n${g}encoding...`n${e}encoding...`n`nWhat is the weather today?"
+    $t = Get-CliTranscript -Stdout $out -Expected 'What is the weather today'
+    Assert-Equal 'What is the weather today?' $t.Joined
+    Assert-Equal 1 (Compare-Transcript -Expected 'What is the weather today' -Actual $t.Best).Score
+}
+It 'evidence is trimmed to the ggml-hex part without colour codes' {
+    $esc = [char]27
+    $line = "${esc}[2mDec 17 18:44:04.405${esc}[0m DBG [2mgo\ml.go:271[0m [ML] [plugin.cpp:83] ggml-hex: HTP0 new session : session-id 0 domain-id 3"
+    Assert-Equal 'ggml-hex: HTP0 new session : session-id 0 domain-id 3' (Format-Evidence $line)
+    Assert-True ((Format-Evidence ('x' * 300)).Length -le 160) 'max length'
+}
+$stateStart = [datetime]'2026-12-17T18:39:00Z'
+$state = New-ServerState -ProcessId 4242 -ProcessStart $stateStart -ServerUrl 'http://127.0.0.1:18181/' -Hostbuf '0' -LogLevel 'debug' -OutLog 'o.log' -ErrLog 'e.log'
+$state = $state | ConvertTo-Json | ConvertFrom-Json
+It 'recorded server that is still running is trusted' {
+    Assert-True (Test-ServerState $state 'http://127.0.0.1:18181' $stateStart @(4242)).Trusted 'trusted'
+    Assert-True (Test-ServerState $state 'http://127.0.0.1:18181' $stateStart @()).Trusted 'listening pids unknown'
+}
+It 'recorded server is not trusted when gone, reused or elsewhere' {
+    Assert-False (Test-ServerState $null 'http://127.0.0.1:18181' $stateStart).Trusted 'no state'
+    Assert-False (Test-ServerState $state 'http://127.0.0.1:18181' $null).Trusted 'not running'
+    Assert-False (Test-ServerState $state 'http://127.0.0.1:18181' $stateStart.AddMinutes(5)).Trusted 'pid reused'
+    Assert-False (Test-ServerState $state 'http://127.0.0.1:9999' $stateStart).Trusted 'other url'
+    Assert-False (Test-ServerState $state 'http://127.0.0.1:18181' $stateStart @(77)).Trusted 'other listener'
+}
+It 'hostbuf from a trusted recorded server' {
+    Assert-Equal 'OK' (Get-HostbufFromState $state).Status
+    Assert-Equal $null (Get-HostbufFromState $null)
+}
 It 'existing server without env warns' { Assert-Equal 'WARN' (Get-HostbufStatus $false $null $null $null).Status }
 It 'user env overrides machine env' { Assert-Equal 'WARN' (Get-HostbufStatus $false $null '1' '0').Status }
 

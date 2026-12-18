@@ -51,7 +51,7 @@ If GenieX is already running, the script asks to restart it with `GGML_HEXAGON_H
 powershell -ExecutionPolicy Bypass -File .\tools\npu-gate\Invoke-NpuGate.ps1 -Record -ServerMode UseExisting
 ```
 
-`-ServerMode UseExisting` keeps the server from step 1 (already started with the right settings), so this run measures warm speed with your real voice.
+`-ServerMode UseExisting` keeps the server from step 1 (already started with the right settings), so this run measures warm speed with your real voice. Step 1 records that server (pid, `GGML_HEXAGON_HOSTBUF=0`, log files) in `%LOCALAPPDATA%\Murmur\npu-gate\server-state.json`, so this run still checks the server's NPU log and HOSTBUF, as long as the same server is still running.
 
 The cold CLI step loads the 4 GB model, so it can take a minute or two. It prints a progress line every 10 seconds with the last thing GenieX wrote, and stops with a FAIL summary after 240 seconds instead of hanging. If you press Ctrl+C, the script also stops the `geniex` it started.
 
@@ -85,6 +85,7 @@ The warm request time is the part of release-to-text that GenieX controls. In th
 | `-TimeoutSec 120` | Longest one server request may take |
 | `-PullIfMissing` | Download the model without asking if `geniex list` does not show it |
 | `-NoPrompt` | Ask nothing: no download, no server restart |
+| `-StateFile <path>` | Where the gate records a server it starts (default `%LOCALAPPDATA%\Murmur\npu-gate\server-state.json`) |
 
 ## If something goes wrong
 
@@ -105,7 +106,7 @@ These are written as best guesses and marked in the code. If one is wrong, the s
 1. **Log file location.** The docs do not give one, so the gate captures GenieX's output itself. That is why it restarts the server.
 2. **Which log level prints the Hexagon lines.** The docs say `GGML_HEX_VERBOSE=1` shows `Hexagon Arch version vNN` and an HTP session. The gate sets that for the CLI run and uses `debug` level for both runs.
 3. **`GGML_HEXAGON_HOSTBUF`.** It is a llama.cpp Hexagon setting (default 1). The GenieX docs never mention it, so the gate cannot confirm GenieX honours it, only that it was set.
-4. **An already running server's settings.** Windows does not let a script read another process's environment, so for a server the gate did not start it only checks your User/Machine environment and says UNVERIFIED or WARN.
+4. **An already running server's settings.** Windows does not let a script read another process's environment. For a server an earlier gate run started and recorded, the gate trusts that record when the same process (same pid and start time) is still running. For any other server it only checks your User/Machine environment and says UNVERIFIED or WARN.
 5. **`geniex infer -p` output format.** Not documented. The gate drops log-looking lines and picks the line closest to the expected sentence.
 6. **`-s` system prompt with audio, `--think=false` on `serve`, and `geniex --version`.** All three are listed in the CLI reference, but not shown together with audio. If `serve` rejects `--think=false`, run with `-ServeArgs ""`.
 7. **When the server loads the model.** Not documented (at start or on first request). The summary shows both "server start to answering" and "cold first request".

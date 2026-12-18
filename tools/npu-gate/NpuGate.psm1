@@ -163,19 +163,22 @@ function Remove-SpinnerText {
     #>
     param([AllowNull()][AllowEmptyString()][string]$Line)
     if ($null -eq $Line) { return '' }
+    # A line that opens with a spinner glyph (emoji, braille) and ends in an
+    # ellipsis is a progress frame, whatever the word: "(globe)encoding...".
+    if ($Line.Trim() -match '^[^\p{L}\p{N}\s"''\(]+\s*[\p{L} ]{1,40}\.\.\.$') { return '' }
     # Keep only letters, digits, spaces and normal punctuation (drops emoji
     # and braille spinner frames).
     $t = [regex]::Replace($Line, "[^\p{L}\p{N}\s\.,;:!\?'`"\-\(\)%]", ' ')
     $t = [regex]::Replace($t, '\s+', ' ').Trim()
     if ($t -eq '') { return '' }
     # Pure progress lines.
-    if ($t -match '^(?i)(loading|downloading|initiali[sz]ing|preparing|processing|thinking|generating|warming)\b.*\.\.\.$') { return '' }
+    if ($t -match '^(?i)(loading|downloading|initiali[sz]ing|preparing|processing|thinking|generating|warming|encoding|decoding|transcribing|tokeni[sz]ing|listening|analy[sz]ing)\b.*\.\.\.$') { return '' }
     if ($t -match '^\d{1,3}(\.\d+)?\s?%$') { return '' }
     if ($t -match '^\.+$') { return '' }
     # A spinner fragment left after the transcript: "...today?ding..."
     $t = [regex]::Replace($t, '(?<=[\.\?!])\s?[A-Za-z]{0,12}\.\.\.$', '')
     # Trailing progress word with an ellipsis: "today loading..."
-    $t = [regex]::Replace($t, '(?i)\s+(loading|downloading|processing|thinking|generating)[a-z ]*\.\.\.$', '')
+    $t = [regex]::Replace($t, '(?i)\s+(loading|downloading|processing|thinking|generating|encoding|decoding|transcribing)[a-z ]*\.\.\.$', '')
     return $t.Trim()
 }
 
@@ -288,6 +291,70 @@ function Get-HostbufStatus {
         return [pscustomobject]@{ Status = 'UNVERIFIED'; Message = 'GGML_HEXAGON_HOSTBUF=0 is set in your Windows environment, so the running server probably has it, but the gate cannot read another process''s environment. Run with -ServerMode Restart to be sure.' }
     }
     return [pscustomobject]@{ Status = 'WARN'; Message = 'GenieX was already running and GGML_HEXAGON_HOSTBUF=0 is not set in your Windows environment, so it most likely runs without it. Run with -ServerMode Restart, or set it and restart GenieX.' }
+}
+
+function Get-HostbufFromState {
+    <#
+    HOSTBUF status for a server an earlier gate run started and recorded.
+    State: the recorded server (Hostbuf, Pid, StartedAt), or $null.
+    Returns $null when no trusted state applies.
+    #>
+    param($State)
+    if ($null -eq $State) { return $null }
+    if ("$($State.Hostbuf)" -eq '0') {
+        return [pscustomobject]@{ Status = 'OK'; Message = ("Server started by an earlier gate run ({0}, pid {1}) with GGML_HEXAGON_HOSTBUF=0 and still running." -f $State.StartedAt, $State.Pid) }
+    }
+    return [pscustomobject]@{ Status = 'WARN'; Message = ("Server started by an earlier gate run (pid {0}) with GGML_HEXAGON_HOSTBUF '{1}', not 0." -f $State.Pid, $State.Hostbuf) }
+}
+
+function New-ServerState {
+    <# Record of a server the gate started, saved as JSON for later runs. #>
+    param([int]$ProcessId, [datetime]$ProcessStart, [string]$ServerUrl, [string]$Hostbuf, [string]$LogLevel, [string]$OutLog, [string]$ErrLog)
+    [pscustomobject]([ordered]@{
+        Pid = $ProcessId
+        ProcessStartUtc = $ProcessStart.ToUniversalTime().ToString('o')
+        ServerUrl = $ServerUrl.TrimEnd('/')
+        Hostbuf = $Hostbuf
+        LogLevel = $LogLevel
+        OutLog = $OutLog
+        ErrLog = $ErrLog
+        StartedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm')
+    })
+}
+
+function Test-ServerState {
+    <#
+    Decides whether a recorded server is the one answering now.
+    State: parsed state file or $null. ServerUrl: this run's URL.
+    RunningStart: start time of the live process with the recorded pid, or
+    $null if no such process. ListeningPids: pids listening on the port
+    (empty when the gate could not tell).
+    Trusted only when the URL matches, the pid is alive with the same start
+    time (so a reused pid does not count) and, when known, it is the one
+    listening.
+    #>
+    param($State, [string]$ServerUrl, $RunningStart, [int[]]$ListeningPids = @())
+    $no = { param($why) [pscustomobject]@{ Trusted = $false; Reason = $why } }
+    if ($null -eq $State) { return & $no 'no server recorded by an earlier gate run' }
+    if ("$($State.ServerUrl)".TrimEnd('/') -ne $ServerUrl.TrimEnd('/')) { return & $no 'recorded server used another URL' }
+    if ($null -eq $RunningStart) { return & $no "recorded server (pid $($State.Pid)) is no longer running" }
+    $recorded = [datetime]::Parse($State.ProcessStartUtc, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind)
+    $diff = [math]::Abs((([datetime]$RunningStart).ToUniversalTime() - $recorded.ToUniversalTime()).TotalSeconds)
+    if ($diff -gt 2) { return & $no "pid $($State.Pid) now belongs to another process" }
+    if ($ListeningPids.Count -gt 0 -and -not ($ListeningPids -contains [int]$State.Pid)) { return & $no "pid $($State.Pid) is not the process answering on the port" }
+    [pscustomobject]@{ Trusted = $true; Reason = "started by an earlier gate run (pid $($State.Pid), $($State.StartedAt))" }
+}
+
+function Format-Evidence {
+    <# One log line, trimmed for the summary: no colour codes, starts at ggml-hex: when present. #>
+    param([AllowNull()][AllowEmptyString()][string]$Line, [int]$MaxLength = 160)
+    if ($null -eq $Line) { return '' }
+    $t = [regex]::Replace($Line, '\x1B?\[[0-9;]*m', '')
+    $i = $t.IndexOf('ggml-hex:')
+    if ($i -gt 0) { $t = $t.Substring($i) }
+    $t = $t.Trim()
+    if ($t.Length -gt $MaxLength) { $t = $t.Substring(0, $MaxLength - 3) + '...' }
+    return $t
 }
 
 function Get-Median {

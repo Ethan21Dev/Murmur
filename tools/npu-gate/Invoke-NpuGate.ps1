@@ -39,7 +39,8 @@ param(
     [string]$ServerUrl,
     # Ask: if GenieX is already running, ask before restarting it.
     # Restart: always restart it with GGML_HEXAGON_HOSTBUF=0 and logging on.
-    # UseExisting: never restart; the server's NPU check is then UNKNOWN.
+    # UseExisting: never restart. If an earlier gate run started that server,
+    # its recorded logs and HOSTBUF setting are used; otherwise UNKNOWN.
     [ValidateSet('Ask', 'Restart', 'UseExisting')][string]$ServerMode = 'Ask',
     # Warm requests to time after the first one.
     [ValidateRange(1, 50)][int]$Runs = 5,
@@ -64,7 +65,10 @@ param(
     # Download the model without asking if `geniex list` does not show it.
     [switch]$PullIfMissing,
     # Never ask questions: do not download, do not restart a running server.
-    [switch]$NoPrompt
+    [switch]$NoPrompt,
+    # Where the gate records the server it starts (pid, HOSTBUF, log files),
+    # so a later -ServerMode UseExisting run can still check that server.
+    [string]$StateFile
 )
 
 $ErrorActionPreference = 'Stop'
@@ -335,6 +339,10 @@ try { $procArch = [System.Runtime.InteropServices.RuntimeInformation]::ProcessAr
 Write-Note "Windows arch: $osArch, PowerShell process: $procArch, PowerShell $($PSVersionTable.PSVersion)"
 if ($osArch -ne 'ARM64') { Write-Warn 'This is not an ARM64 machine; the NPU gate is meant for the Snapdragon laptop.' }
 
+if (-not $StateFile) {
+    $stateRoot = $env:LOCALAPPDATA; if (-not $stateRoot) { $stateRoot = [IO.Path]::GetTempPath() }
+    $StateFile = Join-Path $stateRoot 'Murmur\npu-gate\server-state.json'
+}
 if (-not $OutDir) { $OutDir = Join-Path $env:LOCALAPPDATA ('Murmur\npu-gate\' + (Get-Date -Format 'yyyyMMdd-HHmmss')) }
 $script:RunDir = $OutDir
 New-Item -ItemType Directory -Force -Path $script:RunDir | Out-Null
@@ -429,7 +437,7 @@ function Get-BestEvidence {
     param([string[]]$Lines)
     $best = $Lines | Where-Object { $_ -match 'HTP\d' } | Select-Object -First 1
     if (-not $best) { $best = $Lines | Select-Object -First 1 }
-    return $best
+    return (Format-Evidence $best)
 }
 
 function Get-TranscriptCheck {
@@ -574,9 +582,35 @@ if ($restart) {
     }
     $serverStartMs = [math]::Round($sw.Elapsed.TotalMilliseconds)
     Write-Note "Server answering after $serverStartMs ms"
+    try {
+        $state = New-ServerState -ProcessId $srv.Id -ProcessStart (Get-Process -Id $srv.Id).StartTime -ServerUrl $ServerUrl `
+            -Hostbuf '0' -LogLevel $LogLevel -OutLog $serverOut -ErrLog $serverErr
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $StateFile) | Out-Null
+        $state | ConvertTo-Json | Set-Content -LiteralPath $StateFile -Encoding UTF8
+    }
+    catch { Write-Warn "Could not record the server for later runs: $($_.Exception.Message)" }
 }
 else {
     Write-Note 'Using the GenieX server that is already running.'
+}
+
+# A server an earlier gate run started (and is still the one answering) can
+# be checked from its recorded log files and HOSTBUF setting.
+$trustedState = $null
+if (-not $startedByGate) {
+    $saved = $null
+    if (Test-Path -LiteralPath $StateFile) {
+        try { $saved = Get-Content -LiteralPath $StateFile -Raw | ConvertFrom-Json } catch { $saved = $null }
+    }
+    $runningStart = $null
+    if ($saved) { try { $runningStart = (Get-Process -Id ([int]$saved.Pid) -ErrorAction Stop).StartTime } catch { } }
+    $listening = @()
+    if ($script:OnWindows) {
+        try { $listening = @(Get-NetTCPConnection -LocalPort ([Uri]$ServerUrl).Port -State Listen -ErrorAction Stop | ForEach-Object { [int]$_.OwningProcess }) } catch { }
+    }
+    $verdictState = Test-ServerState -State $saved -ServerUrl $ServerUrl -RunningStart $runningStart -ListeningPids $listening
+    if ($verdictState.Trusted) { $trustedState = $saved; Write-Note "Running server was $($verdictState.Reason)." }
+    else { Write-Note "Running server not recorded by the gate: $($verdictState.Reason)." }
 }
 
 $modelIds = @()
@@ -620,10 +654,12 @@ else {
     $checks.Add($worst)
 }
 
-# Server on NPU: needs the server's own log.
-if ($startedByGate) {
+# Server on NPU: needs the server's own log (this run's, or the one an
+# earlier gate run recorded for the same still-running server).
+if ($startedByGate -or $trustedState) {
     Start-Sleep -Milliseconds 500
-    $srvLog = (Read-SharedText $serverOut) + "`n" + (Read-SharedText $serverErr)
+    if ($startedByGate) { $srvLog = (Read-SharedText $serverOut) + "`n" + (Read-SharedText $serverErr) }
+    else { $srvLog = (Read-SharedText $trustedState.OutLog) + "`n" + (Read-SharedText $trustedState.ErrLog) }
     $sev = Find-NpuEvidence $srvLog
     if ($null -eq $archVersion) { $archVersion = $sev.ArchVersion }
     if ($sev.OnNpu -eq $true) { $checks.Add((Get-CheckResult 'Server on NPU' 'PASS' (Get-BestEvidence $sev.Evidence))) }
@@ -641,13 +677,14 @@ if ($startedByGate) {
     }
 }
 else {
-    $checks.Add((Get-CheckResult 'Server on NPU' 'UNKNOWN' 'server was already running, so its log is not visible; run with -ServerMode Restart'))
+    $checks.Add((Get-CheckResult 'Server on NPU' 'UNKNOWN' 'server was already running and not started by the gate, so its log is not visible; run with -ServerMode Restart'))
 }
 
 # HOSTBUF
 $hb = Get-HostbufStatus -StartedByGate $startedByGate -GateValue '0' `
     -UserValue ([Environment]::GetEnvironmentVariable('GGML_HEXAGON_HOSTBUF', 'User')) `
     -MachineValue ([Environment]::GetEnvironmentVariable('GGML_HEXAGON_HOSTBUF', 'Machine'))
+if ($trustedState) { $hb = Get-HostbufFromState $trustedState }
 if ($hb.Status -ne 'OK') { Write-Warn $hb.Message }
 $hostbufCheck = Get-CheckResult 'GGML_HEXAGON_HOSTBUF=0' $hb.Status $hb.Message
 
