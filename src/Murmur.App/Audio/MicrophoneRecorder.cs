@@ -93,7 +93,9 @@ internal sealed class MicrophoneRecorder : IAudioRecorder
 
     public async Task<float[]> StopAsync()
     {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         var error = await StopCaptureAsync().ConfigureAwait(false);
+        long stopMs = sw.ElapsedMilliseconds;
         byte[] raw;
         lock (_gate) raw = _buffer.ToArray();
         var format = _format;
@@ -104,7 +106,9 @@ internal sealed class MicrophoneRecorder : IAudioRecorder
             throw new DictationException(IsAccessDenied(error) ? Blocked : "The microphone stopped working. Check that it's still connected", error);
         }
         if (format is null || raw.Length == 0) return [];
-        return await Task.Run(() => AudioConverter.ToMono16k(raw, format)).ConfigureAwait(false);
+        var samples = await Task.Run(() => AudioConverter.ToMono16k(raw, format)).ConfigureAwait(false);
+        Log.Write($"Microphone: close {stopMs} ms, convert to 16 kHz mono {sw.ElapsedMilliseconds - stopMs} ms");
+        return samples;
     }
 
     public async Task CancelAsync()

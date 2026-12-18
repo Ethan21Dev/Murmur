@@ -124,7 +124,8 @@ internal sealed class ClipboardInserter : ITextInserter
     private static DataObject NewText(string text)
     {
         var d = new DataObject();
-        d.SetText(text, TextDataFormat.UnicodeText);
+        // Windows apps expect CRLF line breaks in pasted lists and paragraphs.
+        d.SetText(text.ReplaceLineEndings("\r\n"), TextDataFormat.UnicodeText);
         return d;
     }
 

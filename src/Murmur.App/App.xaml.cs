@@ -73,7 +73,8 @@ public partial class App : Application
                 if (!_settings.LaunchGenieX) return false;
                 Dispatcher.BeginInvoke(EnsureSpeech);
                 return true;
-            });
+            },
+            settings: () => _settings);
         _dictation = new DictationCoordinator(pipeline, _overlay, _engine.NotifyRecordingEnded);
 
         _hook = new KeyboardHook(_engine);
@@ -187,7 +188,8 @@ public partial class App : Application
         ApplyStartAtLogin();
         UpdateTray();
         Log.Write($"Settings saved: hotkey {_engine.Hotkey.ToStorageString()}, mode {_engine.Mode}, start at login {_settings.StartAtLogin}, " +
-            $"microphone {(_settings.MicrophoneId is null ? "default" : "chosen")}, model {_settings.Model}");
+            $"microphone {(_settings.MicrophoneId is null ? "default" : "chosen")}, model {_settings.Model}, style {_settings.Style}, " +
+            $"cleanup {_settings.CleanupEnabled}, formatting {_settings.FormattingEnabled}, {_settings.Vocabulary.Count} vocabulary words, {_settings.Corrections.Count} correction rules");
         if (speechChanged || !_supervisor.State.IsReady)
         {
             // A take in flight keeps the old client; it is small and is collected later.

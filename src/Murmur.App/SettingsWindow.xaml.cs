@@ -7,13 +7,15 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Murmur.Core.Hotkeys;
 using Murmur.Core.Settings;
+using Murmur.Core.Text;
 using Murmur.Core.Transcription;
 using CoreModifiers = Murmur.Core.Hotkeys.Modifiers;
 
 namespace Murmur.App;
 
 /// <summary>
-/// Settings: hotkey and mode, microphone, style, cleanup, start at login, GenieX.
+/// Settings: hotkey and mode, microphone, start at login and GenieX on the General tab;
+/// style, cleanup, formatting, vocabulary and correction rules on the Text tab.
 /// Works on a copy; <see cref="Saved"/> hands back the new settings.
 /// </summary>
 public partial class SettingsWindow : Window
@@ -45,6 +47,9 @@ public partial class SettingsWindow : Window
         foreach (ComboBoxItem item in StyleBox.Items)
             if ((string)item.Tag == _draft.Style.ToString()) StyleBox.SelectedItem = item;
         CleanupBox.IsChecked = _draft.CleanupEnabled;
+        FormattingBox.IsChecked = _draft.FormattingEnabled;
+        VocabularyBox.Text = string.Join(Environment.NewLine, _draft.Vocabulary);
+        CorrectionsBox.Text = CorrectionRules.Format(_draft.Corrections);
         StartAtLoginBox.IsChecked = _draft.StartAtLogin;
         LaunchGenieXBox.IsChecked = _draft.LaunchGenieX;
         ModelBox.Text = _draft.Model;
@@ -155,12 +160,24 @@ public partial class SettingsWindow : Window
         StopCapture();
         if (!SettingsStore.IsLoopbackUrl(ServerBox.Text.Trim()))
         {
+            Tabs.SelectedIndex = 0;
             ShowError("The GenieX address must be on this computer, for example http://127.0.0.1:18181.");
             return;
         }
         if (string.IsNullOrWhiteSpace(ModelBox.Text))
         {
+            Tabs.SelectedIndex = 0;
             ShowError("Enter a model name.");
+            return;
+        }
+
+        var ruleErrors = new List<string>();
+        var corrections = CorrectionRules.Parse(CorrectionsBox.Text, ruleErrors);
+        if (ruleErrors.Count > 0)
+        {
+            Tabs.SelectedIndex = 1;
+            ShowError(string.Join("\n", ruleErrors));
+            CorrectionsBox.Focus();
             return;
         }
 
@@ -169,6 +186,9 @@ public partial class SettingsWindow : Window
         if (StyleBox.SelectedItem is ComboBoxItem { Tag: string tag } && Enum.TryParse<DictationStyle>(tag, out var style))
             _draft.Style = style;
         _draft.CleanupEnabled = CleanupBox.IsChecked == true;
+        _draft.FormattingEnabled = FormattingBox.IsChecked == true;
+        _draft.Vocabulary = CorrectionRules.ParseVocabulary(VocabularyBox.Text);
+        _draft.Corrections = corrections;
         _draft.StartAtLogin = StartAtLoginBox.IsChecked == true;
         _draft.StartAtLoginAsked = true;
         _draft.LaunchGenieX = LaunchGenieXBox.IsChecked == true;
@@ -177,6 +197,7 @@ public partial class SettingsWindow : Window
         var geniex = GeniexBox.Text.Trim().Trim('"');
         if (geniex.Length > 0 && !geniex.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
         {
+            Tabs.SelectedIndex = 0;
             ShowError("The geniex.exe location must be the full path to geniex.exe, or empty.");
             return;
         }
