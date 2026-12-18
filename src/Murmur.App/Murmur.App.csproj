@@ -3,7 +3,8 @@
        Built natively for Windows on ARM (the Snapdragon laptop). -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
     <RuntimeIdentifier>win-arm64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <UseWPF>true</UseWPF>
@@ -19,7 +20,7 @@
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <RootNamespace>Murmur.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.4.5</Version>
+    <Version>0.5.0</Version>
     <Product>Murmur</Product>
     <!-- Lets the cloud build check this project on Linux; it changes nothing on Windows. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>

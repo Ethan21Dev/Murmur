@@ -72,7 +72,8 @@ public partial class SettingsWindow : Window
 
     /// <summary>Shows where GenieX stands, under the GenieX fields.</summary>
     public void ShowSpeech(SpeechState speech) =>
-        SpeechStatusText.Text = "GenieX: " + (speech.IsReady ? "ready" : speech.Message);
+        SpeechStatusText.Text = "GenieX: " + (speech.IsReady && speech.Compute != ComputeKind.Cpu ? "ready" : speech.Message)
+            + (speech.NpuText is null ? "" : $"\nRuns on: {speech.NpuText}");
 
     private void ChangeHotkey_Click(object sender, RoutedEventArgs e)
     {

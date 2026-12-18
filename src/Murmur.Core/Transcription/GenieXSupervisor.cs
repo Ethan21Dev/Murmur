@@ -16,11 +16,37 @@ public enum SpeechStatus
     Failed,
 }
 
-/// <summary>Where the speech engine stands, in words for the tray.</summary>
-public sealed record SpeechState(SpeechStatus Status, string Message)
+/// <summary>
+/// Where the speech engine stands, in words for the tray. <see cref="Npu"/> says
+/// what GenieX's log showed about the NPU, once the model is loaded.
+/// </summary>
+public sealed record SpeechState(SpeechStatus Status, string Message, ComputeKind Compute = ComputeKind.Unknown, string? NpuText = null)
 {
     public bool IsReady => Status == SpeechStatus.Ready;
     public bool IsBusy => Status is SpeechStatus.Checking or SpeechStatus.StartingServer or SpeechStatus.LoadingModel;
+
+    /// <summary>A problem that stops dictation until it is fixed or rechecked.</summary>
+    public bool IsProblem => Status is SpeechStatus.NotRunning or SpeechStatus.NotFound or SpeechStatus.Failed;
+}
+
+/// <summary>The words Murmur shows for each GenieX problem, with what to do about it.</summary>
+public static class SpeechMessages
+{
+    public const string NotRunning = "GenieX isn't running. Start it, or turn on \"Start GenieX automatically\" in Settings.";
+    public const string NotFound = "Murmur couldn't find geniex.exe. Install GenieX, or set where it is in Settings.";
+    public const string Stopped = "GenieX stopped. Murmur is starting it again.";
+    public const string StoppedWhileLoading = "GenieX stopped while loading the speech model. Choose Restart GenieX in the tray menu.";
+    public const string NpuFailed = "GenieX couldn't load the model on the NPU. Choose Restart GenieX in the tray menu; if that doesn't help, restart the laptop.";
+    public const string OnCpu = "Ready, but GenieX is using the CPU, not the NPU, so dictation will be slow. Choose Restart GenieX in the tray menu.";
+
+    public static string StartTimeout(TimeSpan t) =>
+        $"GenieX didn't start within {t.TotalSeconds:0} seconds. Choose Restart GenieX in the tray menu.";
+
+    public static string LoadTimeout(TimeSpan t) =>
+        $"The speech model didn't load within {t.TotalSeconds:0} seconds. Choose Restart GenieX in the tray menu.";
+
+    public static string ModelMissing(string model) =>
+        $"GenieX doesn't have the speech model yet. Download it with: geniex pull {model}";
 }
 
 /// <summary>The GenieX server as the supervisor sees it.</summary>
@@ -60,6 +86,10 @@ public static class GenieXLaunch
 public interface IStartedServer
 {
     bool HasExited { get; }
+
+    /// <summary>The file GenieX's output goes to, or null when it isn't kept.</summary>
+    string? LogPath { get; }
+
     void Stop();
 }
 
@@ -79,15 +109,26 @@ public sealed class GenieXSupervisor
     private readonly Action<string> _log;
     private readonly object _gate = new();
     private Task _running = Task.CompletedTask;
+    private readonly Func<string, string?> _readLog;
     private IStartedServer? _started;
     private bool _startedWithWorkaround;
+    private int _npuReads;
 
-    public GenieXSupervisor(IGenieXLauncher launcher, TimeProvider? time = null, Action<string>? log = null)
+    /// <param name="readLog">Reads GenieX's log file; null when it can't be read. Defaults to the file system.</param>
+    public GenieXSupervisor(IGenieXLauncher launcher, TimeProvider? time = null, Action<string>? log = null,
+        Func<string, string?>? readLog = null)
     {
         _launcher = launcher;
         _time = time ?? TimeProvider.System;
         _log = log ?? (_ => { });
+        _readLog = readLog ?? ReadLogFile;
     }
+
+    /// <summary>What GenieX's log showed about the NPU, after the last model load.</summary>
+    public NpuCheck Npu { get; private set; } = NpuCheck.None;
+
+    /// <summary>True when the server in use is one Murmur started, so it can be stopped and its log read.</summary>
+    public bool OwnsServer => _started is not null;
 
     /// <summary>True once Murmur has fallen back to GGML_HEXAGON_HOSTBUF=0 this session.</summary>
     public bool UsesHostBufWorkaround { get; private set; }
@@ -145,13 +186,13 @@ public sealed class GenieXSupervisor
             {
                 if (!settings.LaunchGenieX)
                 {
-                    Set(SpeechStatus.NotRunning, "GenieX isn't running. Start it, or let Murmur start it in Settings.");
+                    Set(SpeechStatus.NotRunning, SpeechMessages.NotRunning);
                     return;
                 }
                 var exe = _launcher.Find(settings.GeniexPath);
                 if (exe is null)
                 {
-                    Set(SpeechStatus.NotFound, "Murmur couldn't find geniex.exe. Set its location in Settings.");
+                    Set(SpeechStatus.NotFound, SpeechMessages.NotFound);
                     return;
                 }
                 Set(SpeechStatus.StartingServer, "Starting GenieX");
@@ -161,7 +202,7 @@ public sealed class GenieXSupervisor
                     if (!await LaunchAsync(server, exe, true, ct).ConfigureAwait(false)) { Fail(); return; }
                 }
 
-                void Fail() => Set(SpeechStatus.Failed, $"GenieX didn't start within {StartTimeout.TotalSeconds:0} seconds.");
+                void Fail() => Set(SpeechStatus.Failed, SpeechMessages.StartTimeout(StartTimeout));
             }
 
             Set(SpeechStatus.LoadingModel, "Loading the speech model");
@@ -175,13 +216,20 @@ public sealed class GenieXSupervisor
                 var exe = _launcher.Find(settings.GeniexPath);
                 if (exe is null || !await LaunchAsync(server, exe, true, ct).ConfigureAwait(false))
                 {
-                    Set(SpeechStatus.Failed, $"GenieX didn't start within {StartTimeout.TotalSeconds:0} seconds.");
+                    Set(SpeechStatus.Failed, SpeechMessages.StartTimeout(StartTimeout));
                     return;
                 }
                 Set(SpeechStatus.LoadingModel, "Loading the speech model");
                 await WarmUpAsync(server, settings, ct).ConfigureAwait(false);
             }
-            Set(SpeechStatus.Ready, "Ready");
+            _npuReads = 0;
+            ReadNpu();
+            if (Npu.Kind == ComputeKind.Cpu)
+            {
+                _log("GenieX is not on the NPU: " + string.Join(" | ", Npu.Problems));
+                Set(SpeechStatus.Ready, SpeechMessages.OnCpu);
+            }
+            else Set(SpeechStatus.Ready, "Ready");
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -189,12 +237,110 @@ public sealed class GenieXSupervisor
         }
         catch (GenieXException ex)
         {
-            Set(SpeechStatus.Failed, ex.Message + ".");
+            _log($"GenieX warm-up failed ({ex.Kind}: {ex.Detail ?? ex.Message})");
+            ReadNpu();
+            Set(SpeechStatus.Failed, ex.Kind switch
+            {
+                GenieXError.Timeout => SpeechMessages.LoadTimeout(WarmUpTimeout),
+                _ when Npu.Kind == ComputeKind.Cpu => SpeechMessages.NpuFailed,
+                _ when IsModelMissing(ex) => SpeechMessages.ModelMissing(settings.Model),
+                GenieXError.NotRunning => SpeechMessages.StoppedWhileLoading,
+                _ => ex.Message + ". Choose Restart GenieX in the tray menu.",
+            });
         }
         catch (Exception ex)
         {
             Set(SpeechStatus.Failed, "GenieX couldn't be started: " + ex.Message);
         }
+    }
+
+    /// <summary>
+    /// Restart GenieX from the tray: stops the server Murmur started, if any, and gets
+    /// ready again. A server started outside Murmur is left running and checked again.
+    /// While a start is already under way, that start is returned.
+    /// </summary>
+    public Task RestartAsync(IGenieXServer server, MurmurSettings settings, CancellationToken ct = default)
+    {
+        lock (_gate)
+        {
+            if (!_running.IsCompleted) return _running;
+            if (_started is not null)
+            {
+                _log("Restart GenieX: stopping the GenieX Murmur started");
+                StopStarted();
+            }
+            else _log("Restart GenieX: GenieX wasn't started by Murmur, so it is only checked again");
+            _running = RunAsync(server, settings, ct);
+            return _running;
+        }
+    }
+
+    /// <summary>
+    /// Called on a timer while Murmur runs. Returns true when Murmur should get GenieX
+    /// ready again: the GenieX it started has exited, or GenieX wasn't running or
+    /// wasn't found (it may be there now). Never true while a start is under way or
+    /// after a failure, so a broken GenieX isn't restarted over and over.
+    /// </summary>
+    public bool NeedsCheck()
+    {
+        lock (_gate)
+        {
+            if (!_running.IsCompleted) return false;
+            if (_started is { HasExited: true })
+            {
+                _log("The GenieX Murmur started has exited");
+                StopStarted();
+                Set(SpeechStatus.NotRunning, SpeechMessages.Stopped);
+                return true;
+            }
+            if (State.IsReady && Npu.Kind == ComputeKind.Unknown && _started is not null && _npuReads < 5)
+            {
+                // GenieX may write its NPU lines a little after the first answer.
+                var before = Npu.Kind;
+                ReadNpu();
+                if (Npu.Kind != before)
+                    Set(SpeechStatus.Ready, Npu.Kind == ComputeKind.Cpu ? SpeechMessages.OnCpu : "Ready");
+            }
+            return State.Status is SpeechStatus.NotRunning or SpeechStatus.NotFound;
+        }
+    }
+
+    private static bool IsModelMissing(GenieXException ex) =>
+        ex.Kind == GenieXError.ServerError && ex.Detail is { } d
+        && (d.StartsWith("HTTP 404", StringComparison.Ordinal)
+            || System.Text.RegularExpressions.Regex.IsMatch(d, @"model.{0,40}(not (found|downloaded|available|installed))|no such model|unknown model|pull",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+
+    private void ReadNpu()
+    {
+        _npuReads++;
+        var path = _started?.LogPath;
+        if (path is null) { Npu = NpuCheck.None; return; }
+        string? text;
+        try { text = _readLog(path); }
+        catch (Exception ex) { _log("Reading GenieX's log failed: " + ex.Message); text = null; }
+        var check = NpuEvidence.Read(text);
+        if (check.Kind != Npu.Kind || check.Arch != Npu.Arch)
+        {
+            _log(check.Kind switch
+            {
+                ComputeKind.Npu => "GenieX log shows the NPU: " + string.Join(" | ", check.Evidence.Take(3)),
+                ComputeKind.Cpu => "GenieX log shows an NPU problem: " + string.Join(" | ", check.Problems.Take(3)),
+                _ => "GenieX log doesn't show NPU lines yet (" + (text is null ? "no log" : $"{text.Length} chars read") + ")",
+            });
+        }
+        Npu = check;
+    }
+
+    /// <summary>Reads the start of GenieX's log (its load lines come first), while GenieX keeps writing it.</summary>
+    public static string? ReadLogFile(string path)
+    {
+        if (!File.Exists(path)) return null;
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var buf = new byte[(int)Math.Min(fs.Length, 2_000_000)];
+        int read = 0, n;
+        while (read < buf.Length && (n = fs.Read(buf, read, buf.Length - read)) > 0) read += n;
+        return System.Text.Encoding.UTF8.GetString(buf, 0, read);
     }
 
     private Task WarmUpAsync(IGenieXServer server, MurmurSettings settings, CancellationToken ct)
@@ -238,7 +384,10 @@ public sealed class GenieXSupervisor
 
     private void Set(SpeechStatus status, string message)
     {
-        State = new SpeechState(status, message);
+        string? npuText = status != SpeechStatus.Ready ? null
+            : _started is null ? "not confirmed: GenieX was started outside Murmur, so its log can't be read"
+            : Npu.Label;
+        State = new SpeechState(status, message, status == SpeechStatus.Ready ? Npu.Kind : ComputeKind.Unknown, npuText);
         StateChanged?.Invoke(State);
     }
 }
@@ -264,5 +413,23 @@ public static class GeniexLocator
     {
         if (!string.IsNullOrWhiteSpace(configured)) return exists(configured) ? configured : null;
         return Candidates(env).FirstOrDefault(exists);
+    }
+}
+
+/// <summary>The cmd.exe line Murmur runs GenieX with, so its output goes to a log file.</summary>
+public static class GenieXCommand
+{
+    /// <summary>
+    /// "C:\...\geniex.exe" serve ... > "C:\...\geniex.log" 2>&amp;1. Paths are quoted; a path
+    /// holding a quote or % can't be passed safely through cmd and is refused.
+    /// </summary>
+    public static string Line(string exePath, IEnumerable<string> arguments, string logPath)
+    {
+        foreach (var p in new[] { exePath, logPath })
+            if (p.Contains('"') || p.Contains('%')) throw new ArgumentException("A path for GenieX can't contain a quote mark or a percent sign.", nameof(exePath));
+        foreach (var a in arguments)
+            if (a.Any(c => c is '"' or '&' or '|' or '<' or '>' or '^' or '%' or ' '))
+                throw new ArgumentException($"GenieX argument \"{a}\" has a character cmd.exe would treat specially.", nameof(arguments));
+        return $"\"{exePath}\" {string.Join(' ', arguments)} > \"{logPath}\" 2>&1";
     }
 }
