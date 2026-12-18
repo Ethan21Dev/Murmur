@@ -2,14 +2,16 @@
 
 Milestone 4 shapes the text before it's pasted:
 
-- **Cleanup** (on by default) leaves out "um", "uh" and the like. When you correct yourself mid-sentence, it keeps only what you meant.
+- **Cleanup** (on by default) leaves out "um", "uh" and the like. When you correct yourself mid-sentence, it keeps only what you meant. Murmur removes um, uh, er and hmm itself after the model, so the model's instructions stay short.
 - **Formatting** (on by default) turns three or more spoken items into a list. Lists are numbered by default; the **Lists** box on the Text tab switches to bullets.
 - If the model misses a self-correction or a list, Murmur fixes it after the model. It catches common correction words ("no", "I mean", "sorry", "actually", "wait", "scratch that") and lists that follow words like "need", "buy", "bring", "pack" or "are". These fixes only run when their switch is on.
 - **Vocabulary** tells the model your words and names. Murmur also fixes how odd ones like GenieX or iPhone are spaced and capitalized.
 - **Correction rules** swap whole words for what you want typed. They work even with cleanup off.
 - **Style**: Plain, or Message, which drops the final full stop of a one-sentence message.
 
-The code was written and unit tested in the cloud (206 tests). How well the model follows the cleanup and formatting instructions can only be checked on the XPS 13.
+For speed, Murmur sends the model only the speech: the quiet before your first word and after your last is cut (0.3 s and 0.4 s are kept), and pauses longer than 0.8 s are shortened. When you let go of the keys, Murmur takes the audio at once and closes the microphone in the background.
+
+The code was written and unit tested in the cloud (245 tests). How well the model follows the cleanup and formatting instructions can only be checked on the XPS 13.
 
 ## 1. Get the code
 
@@ -60,20 +62,27 @@ With cleanup off (untick both boxes, save)
 Style
 - [ ] Pick "Message" and say "See you at five." It comes out without the final full stop.
 
-Speed
-- [ ] Do three short takes with cleanup and formatting on, then three with both off. Then run:
+Speed (start Murmur with `$env:MURMUR_LOG_TEXT = "1"` for this part)
+- [ ] With cleanup and formatting on, say a 5-word sentence, for example "Send the report to Sam." Do it three times.
+- [ ] Say "I need to buy eggs, milk and bread." It comes out as a numbered list.
+- [ ] Untick cleanup and formatting, save, and say the same 5-word sentence three times.
+
+Then run:
 
 ```powershell
-Get-Content "$env:LOCALAPPDATA\Murmur\logs\murmur.log" -Tail 40
+Get-Content "$env:LOCALAPPDATA\Murmur\logs\murmur.log" -Tail 60
 ```
 
-Each take now has its own line, for example:
+Each take has its own line, for example:
 
-`stop 90 ms, model 720 ms, rules 1 ms, paste 40 ms, release to text 860 ms (cleanup on, formatting on, style Plain, prompt 1190 chars, tokens in 300 out 12; model gave 1 line(s), Murmur fixed 1 self-correction(s) and made 0 list(s))`
+`Take 4.1 s, sent 2.0 s of speech, 1 clip(s), 23 chars, Pasted: stop 15 ms, model 760 ms, rules 1 ms, paste 40 ms, release to text 860 ms (cleanup on, formatting on, style Plain, prompt 602 chars, tokens in 195 out 8; model gave 1 line(s), Murmur removed 0 filler(s), fixed 0 self-correction(s) and made 0 list(s))`
 
-The end of the line shows whether the model did the work ("model gave 4 lines" for a list) or Murmur's fix did.
+- "sent 2.0 s of speech" shows how much audio the model got after the quiet was cut.
+- "release to text" is the number to watch: the goal is under 1,000 ms for a short sentence.
+- The end of the line shows whether the model did the work ("model gave 4 lines" for a list) or Murmur's fix did.
+- With MURMUR_LOG_TEXT on, "Model text" and "Final text" lines follow, showing what the model wrote and what was pasted.
 
-The line above "Take" shows how long the microphone took to close and to convert. Paste the log here, and I'll compare the model time with cleanup on and off. That difference is what the cleanup instructions cost.
+Paste the log here, and I'll compare the model time with cleanup on and off.
 
 ## 3. Known limits
 
@@ -81,4 +90,5 @@ The line above "Take" shows how long the microphone took to close and to convert
 - A plain capitalized name like "May" isn't force-spelled, so "may" the verb is never changed. The model gets the name from the vocabulary list.
 - Only the first 60 vocabulary words go to the model, so its instructions stay short. Spelling fixes still apply to every word on the list.
 - The log never contains what you said, only timings and sizes, unless you start Murmur with MURMUR_LOG_TEXT=1.
-- Murmur's own fixes are cautious. A correction is fixed when the new words clearly replace the old ones ("Tuesday, no, Wednesday", "at the cafe, I mean the library"); a sentence like "It's, actually, pretty good" is left alone. A list needs three or more short items after words like "need", "buy" or "are", so "I went home, made dinner and slept" stays a sentence.
+- The microphone audio is taken the moment you let go, so a word still being spoken as you release can lose its last 50 ms. Keep the keys down until you finish the word.
+- Murmur's own fixes are cautious. A correction is fixed when the new words clearly replace the old ones ("Tuesday, no, Wednesday", "at the cafe, I mean the library"); a sentence like "It's, actually, pretty good" is left alone. A list needs three or more short items after words like "need", "buy" or "are", so "I went home, made dinner and slept" stays a sentence. Without commas ("eggs milk and bread"), each item must be one plain word.
