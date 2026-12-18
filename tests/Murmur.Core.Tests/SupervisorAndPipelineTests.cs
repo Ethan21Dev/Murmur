@@ -12,14 +12,17 @@ internal sealed class FakeServer : IGenieXServer
     public Exception? Throw { get; set; }
     public int UpChecks { get; private set; }
     public List<(int WavBytes, double Seconds, TimeSpan Timeout)> Calls { get; } = [];
+    public List<TranscriptPrompt> Prompts { get; } = [];
+    public int? PromptTokens { get; set; }
 
     public Task<bool> IsUpAsync(CancellationToken ct) => Task.FromResult(UpAfterChecks(++UpChecks));
 
-    public Task<string> TranscribeAsync(byte[] wav, double seconds, TimeSpan timeout, CancellationToken ct)
+    public Task<TranscriptReply> TranscribeAsync(byte[] wav, double seconds, TranscriptPrompt prompt, TimeSpan timeout, CancellationToken ct)
     {
         Calls.Add((wav.Length, seconds, timeout));
+        Prompts.Add(prompt);
         if (Throw is not null) throw Throw;
-        return Task.FromResult(Answer(wav));
+        return Task.FromResult(new TranscriptReply(Answer(wav), PromptTokens, PromptTokens is null ? null : 5));
     }
 }
 

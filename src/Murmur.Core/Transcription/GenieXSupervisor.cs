@@ -106,7 +106,8 @@ public sealed class GenieXSupervisor
 
             Set(SpeechStatus.LoadingModel, "Loading the speech model");
             var silence = AudioConverter.ToWav(new float[AudioConverter.TargetRate / 2]);
-            await server.TranscribeAsync(silence, 0.5, WarmUpTimeout, ct).ConfigureAwait(false);
+            // Same prompt as a real take, so the server can keep its opening ready.
+            await server.TranscribeAsync(silence, 0.5, TranscriptPrompt.For(settings), WarmUpTimeout, ct).ConfigureAwait(false);
             Set(SpeechStatus.Ready, "Ready");
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

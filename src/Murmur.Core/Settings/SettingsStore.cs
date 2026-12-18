@@ -116,7 +116,8 @@ public sealed class SettingsStore
         s.Vocabulary ??= [];
         s.Corrections ??= [];
         s.Vocabulary = [.. s.Vocabulary.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)];
-        s.Corrections = [.. s.Corrections.Where(c => c is not null && !string.IsNullOrWhiteSpace(c.From))];
+        s.Corrections = [.. s.Corrections.Where(c => c is not null && !string.IsNullOrWhiteSpace(c.From))
+            .Select(c => new CorrectionRule(c.From.Trim(), c.To?.Trim() ?? ""))];
 
         if (s.SchemaVersion > MurmurSettings.CurrentSchemaVersion)
             repairs.Add($"Settings were written by a newer Murmur (schema {s.SchemaVersion}); unknown fields are ignored.");

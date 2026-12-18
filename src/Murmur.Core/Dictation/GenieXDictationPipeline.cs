@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using Murmur.Core.Audio;
+using Murmur.Core.Settings;
+using Murmur.Core.Text;
 using Murmur.Core.Transcription;
 
 namespace Murmur.Core.Dictation;
@@ -47,14 +49,17 @@ public sealed class GenieXDictationPipeline : IDictationPipeline
     private readonly Func<bool> _isWarm;
     private readonly Action<string> _log;
     private readonly Func<bool>? _serverMissing;
+    private readonly Func<MurmurSettings> _settings;
 
     /// <param name="transcriber">Current client; settings can change between takes.</param>
     /// <param name="isWarm">True once the model has been loaded, which allows a short timeout.</param>
     /// <param name="log">Timings and errors. Never given dictated text.</param>
     /// <param name="serverMissing">Called when GenieX isn't running; returns true if it is being started again.</param>
+    /// <param name="settings">Current settings for the prompt and the text rules; defaults when null.</param>
     public GenieXDictationPipeline(IAudioRecorder recorder, Func<ITranscriber> transcriber, ITextInserter inserter,
-        Func<bool> isWarm, Action<string>? log = null, Func<bool>? serverMissing = null)
+        Func<bool> isWarm, Action<string>? log = null, Func<bool>? serverMissing = null, Func<MurmurSettings>? settings = null)
     {
+        _settings = settings ?? (() => new MurmurSettings());
         _recorder = recorder;
         _transcriber = transcriber;
         _inserter = inserter;
@@ -86,15 +91,21 @@ public sealed class GenieXDictationPipeline : IDictationPipeline
             return new DictationResult("", "Didn't hear anything");
         }
 
+        var settings = _settings();
+        var prompt = TranscriptPrompt.For(settings);
         var transcriber = _transcriber();
         var timeout = _isWarm() ? WarmTimeout : ColdTimeout;
         var parts = new List<string>();
+        int? promptTokens = null, outputTokens = null;
         try
         {
             foreach (var clip in SpeechAudio.Split(audio))
             {
                 var wav = AudioConverter.ToWav(clip);
-                parts.Add(await transcriber.TranscribeAsync(wav, clip.Length / (double)AudioConverter.TargetRate, timeout, ct).ConfigureAwait(true));
+                var reply = await transcriber.TranscribeAsync(wav, clip.Length / (double)AudioConverter.TargetRate, prompt, timeout, ct).ConfigureAwait(true);
+                parts.Add(reply.Text);
+                if (reply.PromptTokens is int p) promptTokens = (promptTokens ?? 0) + p;
+                if (reply.OutputTokens is int o) outputTokens = (outputTokens ?? 0) + o;
             }
         }
         catch (GenieXException ex)
@@ -108,7 +119,8 @@ public sealed class GenieXDictationPipeline : IDictationPipeline
         }
         long modelMs = sw.ElapsedMilliseconds - stopMs;
 
-        var text = TranscriptRequest.Join(parts);
+        var text = TextRules.For(settings).Apply(TranscriptRequest.Join(parts));
+        long rulesMs = sw.ElapsedMilliseconds - stopMs - modelMs;
         if (text.Length == 0)
         {
             _log($"Take {seconds:0.0} s: model returned no words ({modelMs} ms)");
@@ -116,7 +128,13 @@ public sealed class GenieXDictationPipeline : IDictationPipeline
         }
 
         var outcome = await _inserter.InsertAsync(text, ct).ConfigureAwait(true);
-        _log($"Take {seconds:0.0} s, {parts.Count} clip(s), {text.Length} chars, {outcome}: stop {stopMs} ms, model {modelMs} ms, release to text {sw.ElapsedMilliseconds} ms");
+        long pasteMs = sw.ElapsedMilliseconds - stopMs - modelMs - rulesMs;
+        // Timings and sizes only; the dictated text is never logged.
+        string tokens = promptTokens is null && outputTokens is null ? "" : $", tokens in {promptTokens?.ToString() ?? "?"} out {outputTokens?.ToString() ?? "?"}";
+        _log($"Take {seconds:0.0} s, {parts.Count} clip(s), {text.Length} chars, {outcome}: " +
+             $"stop {stopMs} ms, model {modelMs} ms, rules {rulesMs} ms, paste {pasteMs} ms, release to text {sw.ElapsedMilliseconds} ms " +
+             $"(cleanup {(settings.CleanupEnabled ? "on" : "off")}, formatting {(settings.FormattingEnabled ? "on" : "off")}, " +
+             $"style {settings.Style}, prompt {prompt.System.Length} chars{tokens})");
         return outcome == InsertOutcome.Pasted
             ? new DictationResult(text)
             : new DictationResult(text, "Copied. Press Ctrl+V to paste");

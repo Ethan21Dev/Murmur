@@ -88,7 +88,7 @@ public sealed class TranscriptionTests
     {
         var h = FakeHandler.Json(FakeHandler.Reply("Hello there."));
         using var c = new GenieXClient("http://127.0.0.1:18181/", "gemma", h);
-        Assert.Equal("Hello there.", await c.TranscribeAsync(Wav, 0.1, Long, default));
+        Assert.Equal("Hello there.", (await c.TranscribeAsync(Wav, 0.1, TranscriptPrompt.Exact, Long, default)).Text);
         var (req, body) = Assert.Single(h.Seen);
         Assert.Equal(HttpMethod.Post, req.Method);
         Assert.Equal("http://127.0.0.1:18181/v1/chat/completions", req.RequestUri!.ToString());
@@ -99,7 +99,7 @@ public sealed class TranscriptionTests
     public async Task Error_status_is_a_server_error_with_detail_for_the_log()
     {
         using var c = new GenieXClient("http://127.0.0.1:18181", "m", FakeHandler.Json("model not loaded", HttpStatusCode.InternalServerError));
-        var ex = await Assert.ThrowsAsync<GenieXException>(() => c.TranscribeAsync(Wav, 0.1, Long, default));
+        var ex = await Assert.ThrowsAsync<GenieXException>(() => c.TranscribeAsync(Wav, 0.1, TranscriptPrompt.Exact, Long, default));
         Assert.Equal(GenieXError.ServerError, ex.Kind);
         Assert.Contains("500", ex.Message);
         Assert.Contains("model not loaded", ex.Detail);
@@ -110,7 +110,7 @@ public sealed class TranscriptionTests
     {
         var h = new FakeHandler((_, _) => throw new HttpRequestException(HttpRequestError.ConnectionError, "refused", new SocketException((int)SocketError.ConnectionRefused)));
         using var c = new GenieXClient("http://localhost:18181", "m", h);
-        var ex = await Assert.ThrowsAsync<GenieXException>(() => c.TranscribeAsync(Wav, 0.1, Long, default));
+        var ex = await Assert.ThrowsAsync<GenieXException>(() => c.TranscribeAsync(Wav, 0.1, TranscriptPrompt.Exact, Long, default));
         Assert.Equal(GenieXError.NotRunning, ex.Kind);
         Assert.False(await c.IsUpAsync());
     }
@@ -120,18 +120,18 @@ public sealed class TranscriptionTests
     {
         var h = new FakeHandler(async (_, ct) => { await Task.Delay(Timeout.Infinite, ct); return new HttpResponseMessage(); });
         using var c = new GenieXClient("http://127.0.0.1:18181", "m", h);
-        var ex = await Assert.ThrowsAsync<GenieXException>(() => c.TranscribeAsync(Wav, 0.1, TimeSpan.FromMilliseconds(50), default));
+        var ex = await Assert.ThrowsAsync<GenieXException>(() => c.TranscribeAsync(Wav, 0.1, TranscriptPrompt.Exact, TimeSpan.FromMilliseconds(50), default));
         Assert.Equal(GenieXError.Timeout, ex.Kind);
 
         using var cts = new CancellationTokenSource(50);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => c.TranscribeAsync(Wav, 0.1, Long, cts.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => c.TranscribeAsync(Wav, 0.1, TranscriptPrompt.Exact, Long, cts.Token));
     }
 
     [Fact]
     public async Task Non_json_reply_is_a_bad_reply()
     {
         using var c = new GenieXClient("http://127.0.0.1:18181", "m", FakeHandler.Json("<html>"));
-        var ex = await Assert.ThrowsAsync<GenieXException>(() => c.TranscribeAsync(Wav, 0.1, Long, default));
+        var ex = await Assert.ThrowsAsync<GenieXException>(() => c.TranscribeAsync(Wav, 0.1, TranscriptPrompt.Exact, Long, default));
         Assert.Equal(GenieXError.BadReply, ex.Kind);
     }
 

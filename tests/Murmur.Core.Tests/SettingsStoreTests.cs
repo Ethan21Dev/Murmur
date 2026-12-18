@@ -24,6 +24,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.True(r.Settings.StartAtLogin);
         Assert.False(r.Settings.StartAtLoginAsked);
         Assert.True(r.Settings.CleanupEnabled);
+        Assert.True(r.Settings.FormattingEnabled);
         Assert.Equal(MurmurSettings.DefaultModel, r.Settings.Model);
         Assert.Equal("http://127.0.0.1:18181", r.Settings.ServerUrl);
     }
@@ -160,5 +161,27 @@ public sealed class SettingsStoreTests : IDisposable
         var repairs = SettingsStore.Repair(s);
         Assert.Equal(expected, s.GeniexPath);
         Assert.Equal(repaired, repairs.Count > 0);
+    }
+
+    [Fact]
+    public void Older_file_without_formatting_gets_it_on_and_rules_are_trimmed()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(FilePath, """{ "CleanupEnabled": false, "Corrections": [ { "From": " murmer ", "To": " Murmur " }, { "From": "um", "To": null } ] }""");
+        var r = new SettingsStore(FilePath).Load();
+        Assert.True(r.Settings.FormattingEnabled);
+        Assert.False(r.Settings.CleanupEnabled);
+        Assert.Equal([new CorrectionRule("murmer", "Murmur"), new CorrectionRule("um", "")], r.Settings.Corrections);
+    }
+
+    [Fact]
+    public void Clone_copies_the_text_settings()
+    {
+        var s = new MurmurSettings { FormattingEnabled = false, Vocabulary = ["GenieX"], Corrections = [new("a", "b")] };
+        var c = s.Clone();
+        Assert.False(c.FormattingEnabled);
+        c.Vocabulary.Add("x");
+        Assert.Single(s.Vocabulary);
+        Assert.Equal(s.Corrections, c.Corrections);
     }
 }
